@@ -1,0 +1,146 @@
+"""Orchestrator client (A2A protocol)."""
+import json
+import uuid
+from typing import Any, AsyncIterator, Dict, List, Optional
+
+from core.config import settings
+from core.exceptions import AgentError
+from core.logging import get_logger
+from services.base_client import BaseHTTPClient
+
+logger = get_logger(__name__)
+
+
+class OrchestratorClient(BaseHTTPClient):
+    """Client for A2A Orchestrator (Google ADK)."""
+
+    def __init__(self):
+        super().__init__(
+            base_url=settings.ORCHESTRATOR_URL,
+            timeout=float(settings.ORCHESTRATOR_TIMEOUT_SECONDS),
+        )
+
+    async def get_agent_card(self) -> Dict[str, Any]:
+        """Get orchestrator agent card."""
+        try:
+            response = await self.get("/.well-known/agent.json")
+            response.raise_for_status()
+            return response.json()
+        except Exception as e:
+            logger.error("orchestrator_agent_card_failed", error=str(e))
+            raise AgentError(f"Failed to get agent card: {str(e)}")
+
+    async def send_task(
+        self,
+        message: str,
+        session_id: str,
+        conversation_id: Optional[str] = None,
+        context: Optional[Dict[str, Any]] = None,
+        user_id: Optional[str] = None,
+        language: str = "uk",
+    ) -> Dict[str, Any]:
+        """Send a task to orchestrator (non-streaming, JSON-RPC)."""
+        try:
+            payload = {
+                "jsonrpc": "2.0",
+                "id": str(uuid.uuid4()),
+                "method": "tasks/send",
+                "params": {
+                    "id": str(uuid.uuid4()),
+                    "sessionId": session_id,
+                    "conversationId": conversation_id,
+                    "userId": user_id,
+                    "message": {
+                        "role": "user",
+                        "parts": [{"type": "text", "text": message}],
+                    },
+                    "configuration": {
+                        "language": language,
+                        **(context or {}),
+                    },
+                },
+            }
+
+            response = await self.post(
+                "/",
+                json=payload,
+                headers={"Content-Type": "application/json"},
+            )
+            response.raise_for_status()
+            return response.json()
+        except Exception as e:
+            logger.error("orchestrator_send_task_failed", error=str(e))
+            raise AgentError(f"Failed to send task: {str(e)}")
+
+    async def send_task_streaming(
+        self,
+        message: str,
+        session_id: str,
+        conversation_id: Optional[str] = None,
+        user_id: Optional[str] = None,
+        language: str = "uk",
+    ) -> AsyncIterator[Dict[str, Any]]:
+        """Send a task with streaming (SSE)."""
+        try:
+            payload = {
+                "jsonrpc": "2.0",
+                "id": str(uuid.uuid4()),
+                "method": "tasks/sendSubscribe",
+                "params": {
+                    "id": str(uuid.uuid4()),
+                    "sessionId": session_id,
+                    "conversationId": conversation_id,
+                    "userId": user_id,
+                    "message": {
+                        "role": "user",
+                        "parts": [{"type": "text", "text": message}],
+                    },
+                    "configuration": {"language": language},
+                },
+            }
+
+            async with self._client.stream(
+                "POST",
+                "/",
+                json=payload,
+                headers={
+                    "Content-Type": "application/json",
+                    "Accept": "text/event-stream",
+                },
+                timeout=None,
+            ) as response:
+                response.raise_for_status()
+                async for line in response.aiter_lines():
+                    if line.startswith("data: "):
+                        data = line[6:]
+                        try:
+                            yield json.loads(data)
+                        except json.JSONDecodeError:
+                            continue
+        except Exception as e:
+            logger.error("orchestrator_streaming_failed", error=str(e))
+            raise AgentError(f"Streaming failed: {str(e)}")
+
+    async def get_task(self, task_id: str) -> Dict[str, Any]:
+        """Get task status."""
+        try:
+            response = await self.get(f"/tasks/{task_id}")
+            response.raise_for_status()
+            return response.json()
+        except Exception as e:
+            logger.error("orchestrator_get_task_failed", error=str(e))
+            raise AgentError(f"Failed to get task: {str(e)}")
+
+    async def cancel_task(self, task_id: str) -> Dict[str, Any]:
+        """Cancel running task."""
+        try:
+            response = await self.post(f"/tasks/{task_id}/cancel")
+            response.raise_for_status()
+            return response.json()
+        except Exception as e:
+            logger.error("orchestrator_cancel_task_failed", error=str(e))
+            raise AgentError(f"Failed to cancel task: {str(e)}")
+
+
+# Global client instance
+orchestrator_client = OrchestratorClient()

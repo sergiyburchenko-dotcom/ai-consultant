@@ -1,0 +1,141 @@
+# Prometheus Alerts
+# AI Avatar Consultant
+
+groups:
+  # ============================================
+  # Service availability
+  # ============================================
+  - name: service_availability
+    interval: 30s
+    rules:
+      - alert: ServiceDown
+        expr: up{job=~"backend|llm-service|stt-service|tts-service|avatar-service|orchestrator"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Service {{ $labels.job }} is down"
+          description: "{{ $labels.job }} on {{ $labels.instance }} has been down for more than 2 minutes."
+
+      - alert: HighErrorRate
+        expr: |
+          (
+            rate(http_requests_total{status=~"5.."}[5m])
+            / rate(http_requests_total[5m])
+          ) > 0.05
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High error rate on {{ $labels.service }}"
+          description: "Error rate is {{ $value | humanizePercentage }} for {{ $labels.service }}."
+
+  # ============================================
+  # GPU monitoring
+  # ============================================
+  - name: gpu_alerts
+    interval: 30s
+    rules:
+      - alert: GPUMemoryHigh
+        expr: (DCGM_FB_USED / DCGM_FB_TOTAL) > 0.9
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "GPU memory usage high"
+          description: "GPU memory usage is {{ $value | humanizePercentage }}"
+
+      - alert: GPUUtilizationLow
+        expr: DCGM_GPU_UTIL < 10
+        for: 15m
+        labels:
+          severity: info
+        annotations:
+          summary: "GPU underutilized"
+          description: "GPU utilization is only {{ $value }}% for 15+ minutes"
+
+  # ============================================
+  # System resources
+  # ============================================
+  - name: system_resources
+    interval: 30s
+    rules:
+      - alert: HighCPUUsage
+        expr: 100 - (avg by(instance) (rate(node_cpu_seconds_total{mode="idle"}[5m])) * 100) > 85
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High CPU usage on {{ $labels.instance }}"
+          description: "CPU usage is {{ $value }}%"
+
+      - alert: HighMemoryUsage
+        expr: (1 - (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)) * 100 > 90
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High memory usage on {{ $labels.instance }}"
+          description: "Memory usage is {{ $value }}%"
+
+      - alert: DiskSpaceLow
+        expr: (1 - (node_filesystem_avail_bytes{fstype!="tmpfs"} / node_filesystem_size_bytes)) * 100 > 85
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Low disk space on {{ $labels.instance }}"
+          description: "Disk usage is {{ $value }}% on {{ $labels.mountpoint }}"
+
+  # ============================================
+  # Database alerts
+  # ============================================
+  - name: database_alerts
+    interval: 30s
+    rules:
+      - alert: PostgreSQLDown
+        expr: pg_up == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "PostgreSQL is down"
+
+      - alert: RedisDown
+        expr: redis_up == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Redis is down"
+
+      - alert: ChromaDBDown
+        expr: up{job="chromadb"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "ChromaDB is down"
+
+  # ============================================
+  # LLM specific
+  # ============================================
+  - name: llm_alerts
+    interval: 30s
+    rules:
+      - alert: LLMSlowResponse
+        expr: avg(llm_request_duration_seconds) > 10
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "LLM responses are slow"
+          description: "Average response time is {{ $value }}s"
+
+      - alert: LLMQueueLong
+        expr: llm_queue_size > 10
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          summary: "LLM request queue is long"

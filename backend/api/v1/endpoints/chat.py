@@ -1,0 +1,512 @@
+"""Chat endpoints: WebSocket + REST."""
+import asyncio
+import json
+import uuid
+from datetime import datetime, timezone
+from typing import Optional
+from uuid import UUID
+
+from fastapi import (
+    APIRouter,
+    Depends,
+    WebSocket,
+    WebSocketDisconnect,
+)
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from core.config import settings
+from core.exceptions import AgentError
+from core.logging import get_logger
+from db.database import AsyncSessionLocal, get_db
+from models.conversation import AgentType
+from models.message import MessageRole
+from models.session import Session, SessionStatus
+from schemas.chat import (
+    ChatRequest,
+    ChatResponse,
+    StreamChunk,
+)
+from services import (
+    avatar_client,
+    llm_client,
+    orchestrator_client,
+    tts_client,
+)
+
+router = APIRouter(prefix="/chat", tags=["chat"])
+logger = get_logger(__name__)
+
+
+# ===========================
+# Connection manager
+# ===========================
+class ConnectionManager:
+    """Manage WebSocket connections."""
+
+    def __init__(self):
+        self.active_connections: dict[str, WebSocket] = {}
+        self._lock = asyncio.Lock()
+
+    async def connect(self, session_id: str, websocket: WebSocket) -> None:
+        """Accept and register connection."""
+        await websocket.accept()
+        async with self._lock:
+            if len(self.active_connections) >= settings.WEBSOCKET_MAX_CONNECTIONS:
+                await websocket.close(code=1008, reason="Max connections reached")
+                return
+            self.active_connections[session_id] = websocket
+        logger.info("ws_connected", session_id=session_id, total=len(self.active_connections))
+
+    async def disconnect(self, session_id: str) -> None:
+        """Remove connection."""
+        async with self._lock:
+            self.active_connections.pop(session_id, None)
+        logger.info("ws_disconnected", session_id=session_id, total=len(self.active_connections))
+
+    async def send_message(self, session_id: str, message: dict) -> None:
+        """Send message to specific connection."""
+        ws = self.active_connections.get(session_id)
+        if ws:
+            await ws.send_json(message)
+
+
+manager = ConnectionManager()
+
+
+# ===========================
+# Helpers
+# ===========================
+async def _save_message(
+    db: AsyncSession,
+    conversation_id: UUID,
+    session_id: UUID,
+    role: MessageRole,
+    content: str,
+    agent_type: Optional[AgentType] = None,
+    audio_url: Optional[str] = None,
+    video_url: Optional[str] = None,
+    sources: list = None,
+    tokens_used: Optional[int] = None,
+    latency_ms: Optional[int] = None,
+) -> UUID:
+    """Save message to database."""
+    from models.message import Message
+
+    msg = Message(
+        conversation_id=conversation_id,
+        session_id=session_id,
+        role=role,
+        agent_type=agent_type.value if agent_type else None,
+        content=content,
+        content_type="text",
+        audio_url=audio_url,
+        video_url=video_url,
+        sources=sources or [],
+        tokens_used=tokens_used,
+        latency_ms=latency_ms,
+    )
+    db.add(msg)
+    await db.commit()
+    await db.refresh(msg)
+    return msg.id
+
+
+async def _get_or_create_conversation(
+    db: AsyncSession,
+    session_id: UUID,
+    conversation_id: Optional[UUID] = None,
+    primary_agent: AgentType = AgentType.GENERAL,
+) -> UUID:
+    """Get existing or create new conversation."""
+    from models.conversation import Conversation
+
+    if conversation_id:
+        result = await db.execute(
+            select(Conversation).where(Conversation.id == conversation_id)
+        )
+        conv = result.scalar_one_or_none()
+        if conv:
+            return conv.id
+
+    # Create new
+    conv = Conversation(
+        session_id=session_id,
+        primary_agent=primary_agent,
+        agents_involved=[primary_agent],
+        started_at=datetime.now(timezone.utc),
+        last_message_at=datetime.now(timezone.utc),
+    )
+    db.add(conv)
+    await db.commit()
+    await db.refresh(conv)
+    return conv.id
+
+
+# ===========================
+# REST endpoints
+# ===========================
+@router.post("/", response_model=ChatResponse)
+async def chat(
+    request: ChatRequest,
+    db: AsyncSession = Depends(get_db),
+) -> ChatResponse:
+    """Send a chat message (non-streaming)."""
+    # Get or create session
+    from core.security import generate_session_token
+
+    session_token = generate_session_token()
+    now = datetime.now(timezone.utc)
+
+    new_session = Session(
+        session_token=session_token,
+        started_at=now,
+        last_activity_at=now,
+    )
+    db.add(new_session)
+    await db.commit()
+    await db.refresh(new_session)
+
+    # Get/create conversation
+    conv_id = await _get_or_create_conversation(
+        db=db,
+        session_id=new_session.id,
+        conversation_id=request.conversation_id,
+    )
+
+    # Save user message
+    user_msg_id = await _save_message(
+        db=db,
+        conversation_id=conv_id,
+        session_id=new_session.id,
+        role=MessageRole.USER,
+        content=request.message,
+    )
+
+    # Call orchestrator
+    start = datetime.now(timezone.utc)
+    try:
+        result = await orchestrator_client.send_task(
+            message=request.message,
+            session_id=str(new_session.id),
+            conversation_id=str(conv_id),
+            context=request.context,
+            language=request.language,
+        )
+
+        response_text = result.get("result", {}).get("response", "")
+        agent_type_str = result.get("result", {}).get("agentType", "general")
+        sources = result.get("result", {}).get("sources", [])
+
+        # Convert agent type
+        try:
+            agent_type = AgentType(agent_type_str)
+        except ValueError:
+            agent_type = AgentType.GENERAL
+
+    except Exception as e:
+        logger.error("orchestrator_failed", error=str(e))
+        raise AgentError(f"Orchestrator failed: {str(e)}")
+
+    latency_ms = int((datetime.now(timezone.utc) - start).total_seconds() * 1000)
+
+    # Save assistant message
+    assistant_msg_id = await _save_message(
+        db=db,
+        conversation_id=conv_id,
+        session_id=new_session.id,
+        role=MessageRole.ASSISTANT,
+        content=response_text,
+        agent_type=agent_type,
+        sources=sources,
+        latency_ms=latency_ms,
+    )
+
+    return ChatResponse(
+        conversation_id=conv_id,
+        message_id=assistant_msg_id,
+        content=response_text,
+        agent_type=agent_type.value,
+        sources=sources,
+        latency_ms=latency_ms,
+    )
+
+
+# ===========================
+# WebSocket endpoint
+# ===========================
+@router.websocket("/ws")
+async def chat_websocket(
+    websocket: WebSocket,
+    session_id: Optional[str] = None,
+):
+    """WebSocket chat with streaming, TTS, and avatar."""
+    await websocket.accept()
+
+    # Create session
+    async with AsyncSessionLocal() as db:
+        from core.security import generate_session_token
+
+        session_token = generate_session_token()
+        now = datetime.now(timezone.utc)
+
+        new_session = Session(
+            session_token=session_token,
+            started_at=now,
+            last_activity_at=now,
+            status=SessionStatus.ACTIVE,
+        )
+        db.add(new_session)
+        await db.commit()
+        await db.refresh(new_session)
+        session_uuid = new_session.id
+        session_id_str = str(session_uuid)
+
+    # Register connection
+    await manager.connect(session_id_str, websocket)
+
+    # Send session info
+    await websocket.send_json({
+        "type": "session",
+        "session_id": session_id_str,
+        "timestamp": now.isoformat(),
+    })
+
+    current_conversation_id: Optional[UUID] = None
+
+    try:
+        while True:
+            # Receive message
+            data = await websocket.receive_text()
+            try:
+                payload = json.loads(data)
+            except json.JSONDecodeError:
+                await websocket.send_json({
+                    "type": "error",
+                    "error": "Invalid JSON",
+                })
+                continue
+
+            msg_type = payload.get("type", "message")
+            content = payload.get("message") or payload.get("content", "")
+            stream = payload.get("stream", True)
+            conv_id_str = payload.get("conversation_id") or payload.get("conversationId")
+            language = payload.get("language", "uk")
+            generate_avatar = payload.get("generate_avatar", True)
+
+            if not content and msg_type != "ping":
+                await websocket.send_json({
+                    "type": "error",
+                    "error": "Empty message",
+                })
+                continue
+
+            if msg_type == "ping":
+                await websocket.send_json({"type": "pong"})
+                continue
+
+            # Convert conv_id
+            conv_id: Optional[UUID] = None
+            if conv_id_str:
+                try:
+                    conv_id = UUID(conv_id_str)
+                except ValueError:
+                    pass
+
+            # Process message
+            await _process_ws_message(
+                websocket=websocket,
+                session_id=session_uuid,
+                conversation_id=conv_id,
+                current_conversation_ref=None,  # pass by ref in real impl
+                message=content,
+                language=language,
+                stream=stream,
+                generate_avatar=generate_avatar,
+            )
+
+    except WebSocketDisconnect:
+        logger.info("ws_disconnect", session_id=session_id_str)
+    except Exception as e:
+        logger.error("ws_error", error=str(e), session_id=session_id_str)
+        try:
+            await websocket.send_json({
+                "type": "error",
+                "error": str(e),
+            })
+        except Exception:
+            pass
+    finally:
+        await manager.disconnect(session_id_str)
+        # Update session status
+        async with AsyncSessionLocal() as db:
+            from sqlalchemy import update
+            await db.execute(
+                update(Session)
+                .where(Session.id == session_uuid)
+                .values(
+                    status=SessionStatus.COMPLETED,
+                    ended_at=datetime.now(timezone.utc),
+                )
+            )
+            await db.commit()
+
+
+async def _process_ws_message(
+    websocket: WebSocket,
+    session_id: UUID,
+    conversation_id: Optional[UUID],
+    current_conversation_ref: Optional[list],  # [conv_id]
+    message: str,
+    language: str,
+    stream: bool,
+    generate_avatar: bool,
+) -> None:
+    """Process a WebSocket message: orchestrator -> save -> TTS -> avatar."""
+    start = datetime.now(timezone.utc)
+
+    async with AsyncSessionLocal() as db:
+        # Get or create conversation
+        conv_id = await _get_or_create_conversation(
+            db=db,
+            session_id=session_id,
+            conversation_id=conversation_id,
+        )
+        if current_conversation_ref is not None:
+            current_conversation_ref[0] = conv_id
+
+        # Save user message
+        await _save_message(
+            db=db,
+            conversation_id=conv_id,
+            session_id=session_id,
+            role=MessageRole.USER,
+            content=message,
+        )
+
+    # Send start event
+    await websocket.send_json({
+        "type": "start",
+        "conversation_id": str(conv_id),
+        "agent_type": None,
+    })
+
+    # Stream from orchestrator
+    full_response = ""
+    agent_type_str = "general"
+    sources = []
+    message_id = uuid.uuid4()
+
+    try:
+        if stream:
+            async for event in orchestrator_client.send_task_streaming(
+                message=message,
+                session_id=str(session_id),
+                conversation_id=str(conv_id),
+                language=language,
+            ):
+                event_type = event.get("type")
+                if event_type == "content":
+                    chunk_text = event.get("data", {}).get("text", "")
+                    full_response += chunk_text
+                    await websocket.send_json({
+                        "type": "content",
+                        "content": chunk_text,
+                    })
+                elif event_type == "agent_type":
+                    agent_type_str = event.get("data", {}).get("agentType", "general")
+                elif event_type == "sources":
+                    sources = event.get("data", {}).get("sources", [])
+                elif event_type == "final":
+                    full_response = event.get("data", {}).get("response", full_response)
+                    sources = event.get("data", {}).get("sources", sources)
+                    agent_type_str = event.get("data", {}).get("agentType", agent_type_str)
+        else:
+            result = await orchestrator_client.send_task(
+                message=message,
+                session_id=str(session_id),
+                conversation_id=str(conv_id),
+                language=language,
+            )
+            full_response = result.get("result", {}).get("response", "")
+            agent_type_str = result.get("result", {}).get("agentType", "general")
+            sources = result.get("result", {}).get("sources", [])
+
+            await websocket.send_json({
+                "type": "content",
+                "content": full_response,
+            })
+
+    except Exception as e:
+        logger.error("orchestrator_stream_failed", error=str(e))
+        await websocket.send_json({
+            "type": "error",
+            "error": f"Orchestrator failed: {str(e)}",
+        })
+        return
+
+    latency_ms = int((datetime.now(timezone.utc) - start).total_seconds() * 1000)
+
+    # Save assistant message
+    async with AsyncSessionLocal() as db:
+        try:
+            agent_type = AgentType(agent_type_str)
+        except ValueError:
+            agent_type = AgentType.GENERAL
+
+        message_id = await _save_message(
+            db=db,
+            conversation_id=conv_id,
+            session_id=session_id,
+            role=MessageRole.ASSISTANT,
+            content=full_response,
+            agent_type=agent_type,
+            sources=sources,
+            latency_ms=latency_ms,
+        )
+
+    # TTS
+    audio_url = None
+    try:
+        tts_result = await tts_client.synthesize_to_url(
+            text=full_response,
+            language=language,
+        )
+        audio_url = tts_result.get("audio_url")
+        await websocket.send_json({
+            "type": "audio",
+            "audio_url": audio_url,
+        })
+    except Exception as e:
+        logger.warning("tts_failed", error=str(e))
+
+    # Avatar (optional)
+    video_url = None
+    if generate_avatar and audio_url:
+        try:
+            avatar_result = await avatar_client.animate_from_url(
+                audio_url=audio_url,
+            )
+            video_url = avatar_result.get("video_url")
+            await websocket.send_json({
+                "type": "video",
+                "video_url": video_url,
+            })
+        except Exception as e:
+            logger.warning("avatar_failed", error=str(e))
+
+    # Sources
+    if sources:
+        await websocket.send_json({
+            "type": "sources",
+            "sources": sources,
+        })
+
+    # End
+    await websocket.send_json({
+        "type": "end",
+        "message_id": str(message_id),
+        "conversation_id": str(conv_id),
+        "agent_type": agent_type_str,
+        "latency_ms": latency_ms,
+    })

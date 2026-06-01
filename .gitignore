@@ -1,0 +1,142 @@
+# ============================================
+# Git Ignore
+# ============================================
+
+# Environment
+.env
+.env.local
+.env.production
+.env.development
+.env.*.local
+
+# Logs
+logs/
+*.log
+*.log.*
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+*.egg-info/
+.installed.cfg
+*.egg
+.pytest_cache/
+.coverage
+htmlcov/
+.tox/
+.nox/
+.mypy_cache/
+.ruff_cache/
+*.pyc
+
+# Node / Next.js
+node_modules/
+.pnp
+.pnp.js
+.next/
+out/
+build/
+dist/
+.turbo/
+.vercel
+*.tsbuildinfo
+next-env.d.ts
+
+# Data directories
+data/
+postgres-data/
+redis-data/
+chroma-data/
+ollama-data/
+uploads/
+backups/
+
+# Database
+*.db
+*.sqlite
+*.sqlite3
+*.dump
+
+# SSL certificates (генеруються локально)
+nginx/ssl/*.pem
+nginx/ssl/*.key
+nginx/ssl/*.csr
+
+# Models / Large files
+models/
+*.bin
+*.pt
+*.pth
+*.onnx
+*.gguf
+*.safetensors
+
+# Knowledge base uploads
+knowledge/uploads/
+knowledge/indexed/
+
+# Avatars
+avatar-service/assets/*.jpg
+avatar-service/assets/*.png
+avatar-service/models/
+
+# IDE / Editor
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+*.sublime-project
+*.sublime-workspace
+
+# OS
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+
+# Docker
+.docker/
+docker-compose.override.yml
+
+# Monitoring
+monitoring/grafana/dashboards/*.json.bak
+
+# Temporary
+tmp/
+temp/
+*.tmp
+*.bak
+*.swp
+.cache/
+
+# Secrets
+*.pem
+*.key
+secrets/
+credentials/
+
+# Coverage
+coverage/
+.nyc_output/
+
+# Jupyter
+.ipynb_checkpoints
+*.ipynb
+
+# MkDocs
+site/
+.mkdocs/

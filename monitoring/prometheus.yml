@@ -1,0 +1,194 @@
+# Prometheus configuration
+# AI Avatar Consultant monitoring
+
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  external_labels:
+    cluster: 'ai-consultant'
+    monitor: 'ai-consultant-monitor'
+
+# Load rules
+rule_files:
+  - "alerts/*.yml"
+
+# Alertmanager configuration
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ['alertmanager:9093']
+
+# Scrape configurations
+scrape_configs:
+  # ============================================
+  # Prometheus itself
+  # ============================================
+  - job_name: 'prometheus'
+    static_configs:
+      - targets: ['localhost:9090']
+        labels:
+          service: 'prometheus'
+
+  # ============================================
+  # Node Exporter (system metrics)
+  # ============================================
+  - job_name: 'node-exporter'
+    static_configs:
+      - targets: ['node-exporter:9100']
+        labels:
+          service: 'node-exporter'
+
+  # ============================================
+  # cAdvisor (container metrics)
+  # ============================================
+  - job_name: 'cadvisor'
+    static_configs:
+      - targets: ['cadvisor:8080']
+        labels:
+          service: 'cadvisor'
+
+  # ============================================
+  # nvidia-gpu-exporter
+  # ============================================
+  - job_name: 'nvidia-gpu-exporter'
+    static_configs:
+      - targets: ['nvidia-gpu-exporter:9445']
+        labels:
+          service: 'nvidia-gpu-exporter'
+
+  # ============================================
+  # Nginx Exporter
+  # ============================================
+  - job_name: 'nginx-exporter'
+    static_configs:
+      - targets: ['nginx-exporter:9113']
+        labels:
+          service: 'nginx-exporter'
+
+  # ============================================
+  # Backend API
+  # ============================================
+  - job_name: 'backend'
+    static_configs:
+      - targets: ['backend:8000']
+        labels:
+          service: 'backend'
+          component: 'api'
+
+  # ============================================
+  # LLM Service
+  # ============================================
+  - job_name: 'llm-service'
+    static_configs:
+      - targets: ['llm-service:11435']
+        labels:
+          service: 'llm-service'
+          component: 'llm'
+
+  # ============================================
+  # STT Service
+  # ============================================
+  - job_name: 'stt-service'
+    static_configs:
+      - targets: ['stt-service:8002']
+        labels:
+          service: 'stt-service'
+          component: 'stt'
+
+  # ============================================
+  # TTS Service
+  # ============================================
+  - job_name: 'tts-service'
+    static_configs:
+      - targets: ['tts-service:8003']
+        labels:
+          service: 'tts-service'
+          component: 'tts'
+
+  # ============================================
+  # Avatar Service
+  # ============================================
+  - job_name: 'avatar-service'
+    static_configs:
+      - targets: ['avatar-service:8001']
+        labels:
+          service: 'avatar-service'
+          component: 'avatar'
+
+  # ============================================
+  # Orchestrator
+  # ============================================
+  - job_name: 'orchestrator'
+    static_configs:
+      - targets: ['orchestrator:8000']
+        labels:
+          service: 'orchestrator'
+          component: 'a2a'
+
+  # ============================================
+  # A2A Agents
+  # ============================================
+  - job_name: 'faq-agent'
+    static_configs:
+      - targets: ['faq-agent:8101']
+        labels:
+          service: 'faq-agent'
+          component: 'a2a'
+
+  - job_name: 'admission-agent'
+    static_configs:
+      - targets: ['admission-agent:8102']
+        labels:
+          service: 'admission-agent'
+          component: 'a2a'
+
+  - job_name: 'faculty-agent'
+    static_configs:
+      - targets: ['faculty-agent:8103']
+        labels:
+          service: 'faculty-agent'
+          component: 'a2a'
+
+  - job_name: 'career-agent'
+    static_configs:
+      - targets: ['career-agent:8104']
+        labels:
+          service: 'career-agent'
+          component: 'a2a'
+
+  - job_name: 'documents-agent'
+    static_configs:
+      - targets: ['documents-agent:8105']
+        labels:
+          service: 'documents-agent'
+          component: 'a2a'
+
+  # ============================================
+  # ChromaDB
+  # ============================================
+  - job_name: 'chromadb'
+    static_configs:
+      - targets: ['chromadb:8000']
+        labels:
+          service: 'chromadb'
+          component: 'database'
+
+  # ============================================
+  # PostgreSQL Exporter
+  # ============================================
+  - job_name: 'postgres-exporter'
+    static_configs:
+      - targets: ['postgres-exporter:9187']
+        labels:
+          service: 'postgres'
+          component: 'database'
+
+  # ============================================
+  # Redis Exporter
+  # ============================================
+  - job_name: 'redis-exporter'
+    static_configs:
+      - targets: ['redis-exporter:9121']
+        labels:
+          service: 'redis'
+          component: 'database'

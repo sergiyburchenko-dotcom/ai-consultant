@@ -1,0 +1,159 @@
+# Docker Compose Development Override
+# Використовується разом з docker-compose.yml для dev режиму
+# Запуск: docker compose -f docker-compose.yml -f docker-compose.dev.yml up
+
+services:
+  # ============================================
+  # Backend - з auto-reload
+  # ============================================
+  backend:
+    build:
+      target: development
+    command: uvicorn main:app --host 0.0.0.0 --port 8000 --reload
+    volumes:
+      - ./backend:/app
+      - /app/node_modules
+    environment:
+      - DEBUG=true
+      - LOG_LEVEL=DEBUG
+      - RELOAD=true
+    ports:
+      - "8000:8000"  # expose в dev
+
+  orchestrator:
+    build:
+      target: development
+    command: uvicorn main:app --host 0.0.0.0 --port 8000 --reload
+    volumes:
+      - ./orchestrator:/app
+    environment:
+      - DEBUG=true
+      - LOG_LEVEL=DEBUG
+    ports:
+      - "8000:8000"  # expose в dev
+
+  faq-agent:
+    build:
+      target: development
+    command: uvicorn main:app --host 0.0.0.0 --port 8101 --reload
+    volumes:
+      - ./agents/faq:/app
+    environment:
+      - DEBUG=true
+    ports:
+      - "8101:8101"
+
+  admission-agent:
+    build:
+      target: development
+    command: uvicorn main:app --host 0.0.0.0 --port 8102 --reload
+    volumes:
+      - ./agents/admission:/app
+    environment:
+      - DEBUG=true
+    ports:
+      - "8102:8102"
+
+  faculty-agent:
+    build:
+      target: development
+    command: uvicorn main:app --host 0.0.0.0 --port 8103 --reload
+    volumes:
+      - ./agents/faculty:/app
+    environment:
+      - DEBUG=true
+    ports:
+      - "8103:8103"
+
+  career-agent:
+    build:
+      target: development
+    command: uvicorn main:app --host 0.0.0.0 --port 8104 --reload
+    volumes:
+      - ./agents/career:/app
+    environment:
+      - DEBUG=true
+    ports:
+      - "8104:8104"
+
+  documents-agent:
+    build:
+      target: development
+    command: uvicorn main:app --host 0.0.0.0 --port 8105 --reload
+    volumes:
+      - ./agents/documents:/app
+    environment:
+      - DEBUG=true
+    ports:
+      - "8105:8105"
+
+  # ============================================
+  # Frontend - з hot reload
+  # ============================================
+  frontend:
+    command: npm run dev
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+      - /app/.next
+    environment:
+      - NODE_ENV=development
+    ports:
+      - "3000:3000"
+
+  # ============================================
+  # AI Services - з volume mounts для швидшої розробки
+  # ============================================
+  llm-service:
+    volumes:
+      - ./llm-service:/app
+    environment:
+      - DEBUG=true
+    ports:
+      - "11434:11434"  # Ollama
+      - "11435:11435"  # API wrapper
+
+  stt-service:
+    volumes:
+      - ./stt-service:/app
+    environment:
+      - DEBUG=true
+    ports:
+      - "8002:8002"
+
+  tts-service:
+    volumes:
+      - ./tts-service:/app
+    environment:
+      - DEBUG=true
+    ports:
+      - "8003:8003"
+
+  avatar-service:
+    volumes:
+      - ./avatar-service:/app
+      - ./avatar-service/assets:/app/assets
+    environment:
+      - DEBUG=true
+    ports:
+      - "8001:8001"
+
+  # ============================================
+  # Infrastructure - expose all for dev
+  # ============================================
+  postgres:
+    ports:
+      - "5432:5432"
+
+  redis:
+    ports:
+      - "6379:6379"
+
+  chromadb:
+    ports:
+      - "8006:8000"
+
+  nginx:
+    ports:
+      - "80:80"
+      - "443:443"

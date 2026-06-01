@@ -1,0 +1,63 @@
+"""Embedding service (BGE-M3)."""
+from typing import List, Optional
+
+import httpx
+
+from shared.config import settings
+from shared.logging import get_logger
+
+logger = get_logger(__name__)
+
+
+class EmbeddingService:
+    """Async client for BGE-M3 embedding service."""
+
+    def __init__(self):
+        self.base_url = settings.EMBEDDING_BASE_URL.rstrip("/")
+        self.model = settings.EMBEDDING_MODEL
+        self.dim = settings.EMBEDDING_DIM
+        self._client: Optional[httpx.AsyncClient] = None
+
+    async def _get_client(self) -> httpx.AsyncClient:
+        if self._client is None or self._client.is_closed:
+            self._client = httpx.AsyncClient(
+                base_url=self.base_url,
+                timeout=httpx.Timeout(30.0, connect=5.0),
+                limits=httpx.Limits(max_connections=20),
+            )
+        return self._client
+
+    async def close(self):
+        if self._client and not self._client.is_closed:
+            await self._client.aclose()
+
+    async def embed_text(self, text: str) -> List[float]:
+        """Embed single text."""
+        embeddings = await self.embed_texts([text])
+        return embeddings[0]
+
+    async def embed_texts(self, texts: List[str]) -> List[List[float]]:
+        """Embed multiple texts (batched)."""
+        if not texts:
+            return []
+
+        try:
+            client = await self._get_client()
+            r = await client.post("/embed", json={"texts": texts})
+            r.raise_for_status()
+            return r.json()["embeddings"]
+        except Exception as e:
+            logger.error("embedding_failed", error=str(e), count=len(texts))
+            # Return zero vectors
+            return [[0.0] * self.dim for _ in texts]
+
+    async def health(self) -> bool:
+        try:
+            client = await self._get_client()
+            r = await client.get("/health", timeout=5.0)
+            return r.status_code == 200
+        except Exception:
+            return False
+
+
+embedding_service = EmbeddingService()

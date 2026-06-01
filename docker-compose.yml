@@ -1,0 +1,744 @@
+# ============================================
+# AI Avatar Consultant - Docker Compose
+# ============================================
+# Multi-agent system з LivePortrait, A2A protocol, та Kubernetes-style architecture
+# Self-hosted на Ubuntu з NVIDIA GPU
+
+version: '3.8'
+
+# ============================================
+# Networks
+# ============================================
+networks:
+  agent-network:
+    driver: bridge
+    name: ai-consultant-network
+    ipam:
+      config:
+        - subnet: 172.20.0.0/16
+
+# ============================================
+# Volumes
+# ============================================
+volumes:
+  ollama-data:
+    name: ollama-data
+  whisper-data:
+    name: whisper-data
+  chromadb-data:
+    name: chromadb-data
+  postgres-data:
+    name: postgres-data
+  redis-data:
+    name: redis-data
+  avatar-models:
+    name: avatar-models
+  knowledge-data:
+    name: knowledge-data
+  static-files:
+    name: static-files
+  prometheus-data:
+    name: prometheus-data
+  grafana-data:
+    name: grafana-data
+
+# ============================================
+# Services
+# ============================================
+services:
+  # ========================================
+  # Nginx Reverse Proxy
+  # ========================================
+  nginx:
+    image: nginx:1.25-alpine
+    container_name: ai-consultant-nginx
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/ssl:/etc/nginx/ssl:ro
+      - static-files:/var/www/static:ro
+    depends_on:
+      - frontend
+      - backend
+    networks:
+      - agent-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://localhost/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # ========================================
+  # Frontend (Next.js)
+  # ========================================
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: ai-consultant-frontend
+    environment:
+      - NEXT_PUBLIC_API_URL=${API_URL:-http://localhost/api}
+      - NEXT_PUBLIC_WS_URL=${WS_URL:-ws://localhost/ws}
+      - NEXT_PUBLIC_AVATAR_URL=${AVATAR_URL:-http://localhost/avatar}
+    depends_on:
+      - backend
+    networks:
+      - agent-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://localhost:3000"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+
+  # ========================================
+  # Backend API (FastAPI)
+  # ========================================
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: ai-consultant-backend
+    environment:
+      - DEBUG=${DEBUG:-false}
+      - LLM_SERVICE_URL=http://llm-service:8004
+      - STT_SERVICE_URL=http://stt-service:8002
+      - TTS_SERVICE_URL=http://tts-service:8003
+      - AVATAR_SERVICE_URL=http://avatar-service:8001
+      - VECTOR_DB_URL=http://chromadb:8000
+      - REDIS_URL=redis://redis:6379/0
+      - POSTGRES_URL=postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      - JWT_SECRET=${JWT_SECRET}
+    depends_on:
+      redis:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+      chromadb:
+        condition: service_started
+    networks:
+      - agent-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    deploy:
+      resources:
+        limits:
+          memory: 4G
+        reservations:
+          memory: 2G
+
+  # ========================================
+  # A2A Orchestrator Agent
+  # ========================================
+  orchestrator:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: ai-consultant-orchestrator
+    command: ["python", "-m", "agents.orchestrator"]
+    environment:
+      - AGENT_NAME=orchestrator
+      - AGENT_PORT=8000
+      - OLLAMA_URL=http://llm-service:8004
+      - FAQ_AGENT_URL=http://faq-agent:8101
+      - ADMISSION_AGENT_URL=http://admission-agent:8102
+      - FACULTY_AGENT_URL=http://faculty-agent:8103
+      - CAREER_AGENT_URL=http://career-agent:8104
+      - DOCUMENTS_AGENT_URL=http://documents-agent:8105
+      - VECTOR_DB_URL=http://chromadb:8000
+    depends_on:
+      - llm-service
+      - chromadb
+      - faq-agent
+      - admission-agent
+      - faculty-agent
+      - career-agent
+      - documents-agent
+    networks:
+      - agent-network
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+
+  # ========================================
+  # A2A Specialist Agents
+  # ========================================
+  faq-agent:
+    build: ./backend
+    container_name: ai-consultant-faq-agent
+    command: ["python", "-m", "agents.specialists.faq_agent"]
+    environment:
+      - AGENT_NAME=faq-agent
+      - AGENT_PORT=8101
+      - OLLAMA_URL=http://llm-service:8004
+      - VECTOR_DB_URL=http://chromadb:8000
+    depends_on:
+      - llm-service
+      - chromadb
+    networks:
+      - agent-network
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+
+  admission-agent:
+    build: ./backend
+    container_name: ai-consultant-admission-agent
+    command: ["python", "-m", "agents.specialists.admission_agent"]
+    environment:
+      - AGENT_NAME=admission-agent
+      - AGENT_PORT=8102
+      - OLLAMA_URL=http://llm-service:8004
+      - VECTOR_DB_URL=http://chromadb:8000
+      - POSTGRES_URL=postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+    depends_on:
+      - llm-service
+      - chromadb
+      - postgres
+    networks:
+      - agent-network
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+
+  faculty-agent:
+    build: ./backend
+    container_name: ai-consultant-faculty-agent
+    command: ["python", "-m", "agents.specialists.faculty_agent"]
+    environment:
+      - AGENT_NAME=faculty-agent
+      - AGENT_PORT=8103
+      - OLLAMA_URL=http://llm-service:8004
+      - VECTOR_DB_URL=http://chromadb:8000
+      - POSTGRES_URL=postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+    depends_on:
+      - llm-service
+      - chromadb
+      - postgres
+    networks:
+      - agent-network
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+
+  career-agent:
+    build: ./backend
+    container_name: ai-consultant-career-agent
+    command: ["python", "-m", "agents.specialists.career_agent"]
+    environment:
+      - AGENT_NAME=career-agent
+      - AGENT_PORT=8104
+      - OLLAMA_URL=http://llm-service:8004
+      - VECTOR_DB_URL=http://chromadb:8000
+    depends_on:
+      - llm-service
+      - chromadb
+    networks:
+      - agent-network
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+
+  documents-agent:
+    build: ./backend
+    container_name: ai-consultant-documents-agent
+    command: ["python", "-m", "agents.specialists.documents_agent"]
+    environment:
+      - AGENT_NAME=documents-agent
+      - AGENT_PORT=8105
+      - OLLAMA_URL=http://llm-service:8004
+      - VECTOR_DB_URL=http://chromadb:8000
+    depends_on:
+      - llm-service
+      - chromadb
+    networks:
+      - agent-network
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+
+  # ========================================
+  # LLM Service (Ollama)
+  # ========================================
+  llm-service:
+    build:
+      context: ./llm-service
+      dockerfile: Dockerfile
+    container_name: ai-consultant-llm
+    runtime: nvidia
+    environment:
+      - NVIDIA_VISIBLE_DEVICES=all
+      - CUDA_VISIBLE_DEVICES=0
+      - OLLAMA_KEEP_ALIVE=24h
+      - OLLAMA_NUM_PARALLEL=4
+      - OLLAMA_MAX_LOADED_MODELS=2
+      - DEFAULT_MODEL=${DEFAULT_MODEL:-llama3.1:8b-instruct-q5_K_M}
+      - FALLBACK_MODEL=${FALLBACK_MODEL:-mistral:7b-instruct-q5_K_M}
+      - LLM_CONTEXT_LENGTH=${LLM_CONTEXT_LENGTH:-8192}
+      - LLM_TEMPERATURE=${LLM_TEMPERATURE:-0.7}
+      - LLM_MAX_TOKENS=${LLM_MAX_TOKENS:-2048}
+      - LLM_GPU_LAYERS=${LLM_GPU_LAYERS:-33}
+    volumes:
+      - ollama-data:/root/.ollama
+      - ./llm-service/start.sh:/app/start.sh:ro
+    command: ["bash", "/app/start.sh"]
+    expose:
+      - "11434"
+      - "8004"
+    ports:
+      - "11434:11434"
+      - "8004:8004"
+    networks:
+      - agent-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:11434/api/tags"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    restart: unless-stopped
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+
+  # ========================================
+  # STT Service (Faster-Whisper)
+  # ========================================
+  stt-service:
+    build:
+      context: ./stt-service
+      dockerfile: Dockerfile
+    container_name: ai-consultant-stt
+    runtime: nvidia
+    environment:
+      - NVIDIA_VISIBLE_DEVICES=all
+      - WHISPER_MODEL=${WHISPER_MODEL:-large-v3}
+      - DEVICE=cuda
+      - COMPUTE_TYPE=float16
+      - LANGUAGE=uk
+    volumes:
+      - whisper-data:/app/models
+    ports:
+      - "8002:8002"
+    networks:
+      - agent-network
+    restart: unless-stopped
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+        limits:
+          memory: 6G
+
+  # ========================================
+  # TTS Service (Silero)
+  # ========================================
+  tts-service:
+    build:
+      context: ./tts-service
+      dockerfile: Dockerfile
+    container_name: ai-consultant-tts
+    environment:
+      - LANGUAGE=uk
+      - DEFAULT_SPEAKER=${DEFAULT_SPEAKER:-mykyta}
+      - DEVICE=cpu
+      - SAMPLE_RATE=48000
+    ports:
+      - "8003:8003"
+    networks:
+      - agent-network
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+
+  # ========================================
+  # Avatar Service (LivePortrait)
+  # ========================================
+  avatar-service:
+    build:
+      context: ./avatar-service
+      dockerfile: Dockerfile
+    container_name: ai-consultant-avatar
+    runtime: nvidia
+    environment:
+      - NVIDIA_VISIBLE_DEVICES=all
+      - MODELS_DIR=/app/models
+      - AVATAR_IMAGE_PATH=/app/assets/avatar.jpg
+      - DEVICE=cuda
+    volumes:
+      - avatar-models:/app/models
+      - ./avatar-service/assets:/app/assets:ro
+    ports:
+      - "8001:8001"
+    networks:
+      - agent-network
+    restart: unless-stopped
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+        limits:
+          memory: 6G
+
+  # ========================================
+  # Vector Database (ChromaDB)
+  # ========================================
+  chromadb:
+    image: chromadb/chroma:latest
+    container_name: ai-consultant-chromadb
+    environment:
+      - ANONYMIZED_TELEMETRY=False
+      - ALLOW_RESET=True
+    volumes:
+      - chromadb-data:/chroma/chroma-data
+    ports:
+      - "8006:8000"
+    networks:
+      - agent-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/api/v1/heartbeat"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    deploy:
+      resources:
+        limits:
+          memory: 4G
+
+  # ========================================
+  # PostgreSQL
+  # ========================================
+  postgres:
+    image: postgres:15-alpine
+    container_name: ai-consultant-postgres
+    environment:
+      - POSTGRES_DB=${POSTGRES_DB}
+      - POSTGRES_USER=${POSTGRES_USER}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
+      - POSTGRES_INITDB_ARGS=--encoding=UTF8
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./scripts/init_db.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    ports:
+      - "5432:5432"
+    networks:
+      - agent-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+
+  # ========================================
+  # Redis
+  # ========================================
+  redis:
+    image: redis:7-alpine
+    container_name: ai-consultant-redis
+    command: redis-server --maxmemory 2gb --maxmemory-policy allkeys-lru
+    volumes:
+      - redis-data:/data
+    ports:
+      - "6379:6379"
+    networks:
+      - agent-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+
+  # ========================================
+  # Monitoring - Prometheus
+  # ========================================
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: ai-consultant-prometheus
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    ports:
+      - "9090:9090"
+    networks:
+      - agent-network
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  # ========================================
+  # Monitoring - Grafana
+  # ========================================
+  grafana:
+    image: grafana/grafana:latest
+    container_name: ai-consultant-grafana
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_PASSWORD:-admin}
+      - GF_USERS_ALLOW_SIGN_UP=false
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+    ports:
+      - "3001:3000"
+    networks:
+      - agent-network
+    restart: unless-stopped
+    depends_on:
+      - prometheus
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  # ========================================
+  # Orchestrator (A2A multi-agent)
+  # ========================================
+  orchestrator:
+    build:
+      context: ./agents-service
+      dockerfile: Dockerfile.orchestrator
+    container_name: ai-consultant-orchestrator
+    environment:
+      - LLM_BASE_URL=http://llm-service:8004
+      - CHROMA_HOST=chromadb
+      - BACKEND_URL=http://backend:8000
+      - INTERNAL_SERVICE_TOKEN=${INTERNAL_SERVICE_TOKEN}
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
+    ports:
+      - "8000:8000"
+    networks:
+      - agent-network
+    restart: unless-stopped
+    depends_on:
+      - llm-service
+      - chromadb
+      - faq-agent
+      - admission-agent
+      - faculty-agent
+      - career-agent
+      - documents-agent
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+
+  # ========================================
+  # Specialist Agents (A2A)
+  # ========================================
+  faq-agent:
+    build:
+      context: ./agents-service
+      dockerfile: Dockerfile.agent
+      args:
+        AGENT_NAME: faq
+    container_name: ai-consultant-faq-agent
+    command: ["python", "-m", "uvicorn", "agents.faq.main:app", "--host", "0.0.0.0", "--port", "8101"]
+    environment:
+      - LLM_BASE_URL=http://llm-service:8004
+      - CHROMA_HOST=chromadb
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
+    ports:
+      - "8101:8101"
+    networks:
+      - agent-network
+    restart: unless-stopped
+    depends_on:
+      - llm-service
+      - chromadb
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8101/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  admission-agent:
+    build:
+      context: ./agents-service
+      dockerfile: Dockerfile.agent
+      args:
+        AGENT_NAME: admission
+    container_name: ai-consultant-admission-agent
+    command: ["python", "-m", "uvicorn", "agents.admission.main:app", "--host", "0.0.0.0", "--port", "8102"]
+    environment:
+      - LLM_BASE_URL=http://llm-service:8004
+      - CHROMA_HOST=chromadb
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
+    ports:
+      - "8102:8102"
+    networks:
+      - agent-network
+    restart: unless-stopped
+    depends_on:
+      - llm-service
+      - chromadb
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  faculty-agent:
+    build:
+      context: ./agents-service
+      dockerfile: Dockerfile.agent
+      args:
+        AGENT_NAME: faculty
+    container_name: ai-consultant-faculty-agent
+    command: ["python", "-m", "uvicorn", "agents.faculty.main:app", "--host", "0.0.0.0", "--port", "8103"]
+    environment:
+      - LLM_BASE_URL=http://llm-service:8004
+      - CHROMA_HOST=chromadb
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
+    ports:
+      - "8103:8103"
+    networks:
+      - agent-network
+    restart: unless-stopped
+    depends_on:
+      - llm-service
+      - chromadb
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  career-agent:
+    build:
+      context: ./agents-service
+      dockerfile: Dockerfile.agent
+      args:
+        AGENT_NAME: career
+    container_name: ai-consultant-career-agent
+    command: ["python", "-m", "uvicorn", "agents.career.main:app", "--host", "0.0.0.0", "--port", "8104"]
+    environment:
+      - LLM_BASE_URL=http://llm-service:8004
+      - CHROMA_HOST=chromadb
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
+    ports:
+      - "8104:8104"
+    networks:
+      - agent-network
+    restart: unless-stopped
+    depends_on:
+      - llm-service
+      - chromadb
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  documents-agent:
+    build:
+      context: ./agents-service
+      dockerfile: Dockerfile.agent
+      args:
+        AGENT_NAME: documents
+    container_name: ai-consultant-documents-agent
+    command: ["python", "-m", "uvicorn", "agents.documents.main:app", "--host", "0.0.0.0", "--port", "8105"]
+    environment:
+      - LLM_BASE_URL=http://llm-service:8004
+      - CHROMA_HOST=chromadb
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
+    ports:
+      - "8105:8105"
+    networks:
+      - agent-network
+    restart: unless-stopped
+    depends_on:
+      - llm-service
+      - chromadb
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  # ========================================
+  # Frontend (Next.js)
+  # ========================================
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: ai-consultant-frontend
+    environment:
+      - NODE_ENV=production
+      - NEXT_PUBLIC_BACKEND_URL=http://backend:8000
+      - NEXT_PUBLIC_WS_URL=ws://backend:8000
+      - NEXT_PUBLIC_AVATAR_SERVICE_URL=http://avatar-service:8001
+      - NEXT_PUBLIC_STT_SERVICE_URL=http://stt-service:8002
+      - NEXT_PUBLIC_TTS_SERVICE_URL=http://tts-service:8003
+      - NEXT_PUBLIC_LLM_SERVICE_URL=http://llm-service:8004
+    ports:
+      - "3000:3000"
+    networks:
+      - agent-network
+    restart: unless-stopped
+    depends_on:
+      - backend
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://localhost:3000"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    deploy:
+      resources:
+        limits:
+          memory: 1G

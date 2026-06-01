@@ -1,0 +1,19 @@
+# Specialist agent base image
+FROM python:3.11-slim
+
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PIP_NO_CACHE_DIR=1
+
+WORKDIR /app
+
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+ARG AGENT_NAME=faq
+ENV AGENT_NAME=${AGENT_NAME}
+
+COPY . .
+
+# Each agent uses different main module — set via docker-compose command
+CMD ["python", "-m", "uvicorn", "agents.${AGENT_NAME}.main:app", "--host", "0.0.0.0", "--port", "8100"]
