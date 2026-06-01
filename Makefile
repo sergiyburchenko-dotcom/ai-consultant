@@ -389,6 +389,52 @@ prod-logs: ## Show production logs
 	docker compose logs -f --tail=100
 
 # ============================================
+# Server provisioning (run on a fresh Ubuntu server)
+# ============================================
+provision: ## Full Ubuntu server provisioning (run as root: sudo make provision)
+	@echo "→ Running server provisioning (requires root)..."
+	@sudo bash scripts/server/provision.sh
+
+provision-skip-ssl: ## Provision without SSL (run later with make setup-ssl)
+	@sudo bash scripts/server/provision.sh --skip-ssl
+
+provision-no-models: ## Provision without pulling LLM models
+	@sudo bash scripts/server/provision.sh --no-models
+
+setup-swap: ## Configure swap file (usage: make setup-swap SIZE=8)
+	@sudo bash scripts/server/setup-swap.sh $${SIZE:-8}
+
+harden-ssh: ## Harden SSH config (usage: make harden-ssh PORT=22)
+	@sudo bash scripts/server/harden-ssh.sh $${PORT:-22}
+
+setup-ufw: ## Configure UFW firewall (usage: make setup-ufw PORT=22)
+	@sudo bash scripts/server/setup-ufw.sh $${PORT:-22}
+
+setup-fail2ban: ## Install/configure fail2ban (usage: make setup-fail2ban PORT=22)
+	@sudo bash scripts/server/setup-fail2ban.sh $${PORT:-22}
+
+setup-auto-updates: ## Configure unattended security updates
+	@sudo bash scripts/server/setup-auto-updates.sh
+
+install-docker: ## Install Docker + NVIDIA runtime
+	@sudo bash scripts/server/install-docker.sh
+
+setup-ssl: ## Setup Let's Encrypt SSL (usage: make setup-ssl DOMAIN=example.com EMAIL=admin@example.com)
+	@if [ -z "$(DOMAIN)" ] || [ -z "$(EMAIL)" ]; then \
+		echo "Usage: make setup-ssl DOMAIN=example.com EMAIL=admin@example.com"; exit 1; \
+	fi
+	@sudo bash scripts/server/setup-ssl.sh $(DOMAIN) $(EMAIL)
+
+setup-monitoring: ## Setup node_exporter for Prometheus
+	@sudo bash scripts/server/setup-monitoring.sh
+
+setup-backup-cron: ## Install daily backup cron job
+	@sudo bash scripts/server/setup-backup-cron.sh
+
+server-deploy: ## Deploy app (rebuild + up) on server (usage: make server-deploy [REBUILD=1])
+	@sudo bash scripts/server/deploy.sh $(if $(REBUILD),--rebuild,) $(if $(SKIP_MODELS),--no-models,)
+
+# ============================================
 # Docs / API
 # ============================================
 api-docs: ## Open API docs in browser (cross-platform)
