@@ -113,19 +113,19 @@ class LLMClient:
         return r.json()
 
     async def embed(self, text: str) -> List[float]:
-        """Get embedding for text (delegates to embedding service if available)."""
-        # Try embedding service first
+        """Get embedding for text via OpenAI-compatible API."""
         try:
             client = await self._get_client()
             r = await client.post(
-                f"{settings.EMBEDDING_BASE_URL}/embed",
-                json={"text": text},
-                timeout=10.0,
+                f"{settings.EMBEDDING_BASE_URL}/v1/embeddings",
+                json={"input": text, "model": settings.EMBEDDING_MODEL},
+                timeout=30.0,
             )
-            if r.status_code == 200:
-                return r.json()["embedding"]
-        except Exception:
-            pass
+            r.raise_for_status()
+            return r.json()["data"][0]["embedding"]
+        except Exception as e:
+            logger.error("embed_failed", error=str(e))
+            return [0.0] * settings.EMBEDDING_DIM
 
         # Fallback: use LLM-side embeddings endpoint
         try:

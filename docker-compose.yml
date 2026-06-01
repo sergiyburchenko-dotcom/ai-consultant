@@ -143,31 +143,53 @@ services:
   # ========================================
   orchestrator:
     build:
-      context: ./backend
-      dockerfile: Dockerfile
+      context: ./agents-service
+      dockerfile: Dockerfile.orchestrator
     container_name: ai-consultant-orchestrator
-    command: ["python", "-m", "agents.orchestrator"]
+    ports:
+      - "8000:8000"
     environment:
       - AGENT_NAME=orchestrator
       - AGENT_PORT=8000
-      - OLLAMA_URL=http://llm-service:8004
+      - LLM_BASE_URL=http://llm-service:8004
+      - EMBEDDING_BASE_URL=http://llm-service:8004
+      - CHROMA_HOST=chromadb
+      - CHROMA_PORT=8000
+      - ORCHESTRATOR_URL=http://orchestrator:8000
       - FAQ_AGENT_URL=http://faq-agent:8101
       - ADMISSION_AGENT_URL=http://admission-agent:8102
       - FACULTY_AGENT_URL=http://faculty-agent:8103
       - CAREER_AGENT_URL=http://career-agent:8104
       - DOCUMENTS_AGENT_URL=http://documents-agent:8105
-      - VECTOR_DB_URL=http://chromadb:8000
+      - BACKEND_URL=http://backend:8000
+      - AVATAR_SERVICE_URL=http://avatar-service:8001
+      - TTS_SERVICE_URL=http://tts-service:8003
+      - STT_SERVICE_URL=http://stt-service:8002
+      - INTERNAL_SERVICE_TOKEN=${INTERNAL_SERVICE_TOKEN}
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
     depends_on:
-      - llm-service
-      - chromadb
-      - faq-agent
-      - admission-agent
-      - faculty-agent
-      - career-agent
-      - documents-agent
+      llm-service:
+        condition: service_started
+      chromadb:
+        condition: service_started
+      faq-agent:
+        condition: service_healthy
+      admission-agent:
+        condition: service_healthy
+      faculty-agent:
+        condition: service_healthy
+      career-agent:
+        condition: service_healthy
+      documents-agent:
+        condition: service_healthy
     networks:
       - agent-network
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
     deploy:
       resources:
         limits:
@@ -175,106 +197,183 @@ services:
 
   # ========================================
   # A2A Specialist Agents
+  # (internal-only — accessed via orchestrator or Docker network)
   # ========================================
   faq-agent:
-    build: ./backend
+    build:
+      context: ./agents-service
+      dockerfile: Dockerfile.agent
+      args:
+        AGENT_NAME: faq
     container_name: ai-consultant-faq-agent
-    command: ["python", "-m", "agents.specialists.faq_agent"]
+    command: ["python", "-m", "uvicorn", "agents.faq.main:app", "--host", "0.0.0.0", "--port", "8101"]
+    expose:
+      - "8101"
     environment:
-      - AGENT_NAME=faq-agent
+      - AGENT_NAME=faq
       - AGENT_PORT=8101
-      - OLLAMA_URL=http://llm-service:8004
-      - VECTOR_DB_URL=http://chromadb:8000
+      - LLM_BASE_URL=http://llm-service:8004
+      - EMBEDDING_BASE_URL=http://llm-service:8004
+      - CHROMA_HOST=chromadb
+      - CHROMA_PORT=8000
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
     depends_on:
-      - llm-service
-      - chromadb
+      llm-service:
+        condition: service_started
+      chromadb:
+        condition: service_started
     networks:
       - agent-network
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8101/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
     deploy:
       resources:
         limits:
           memory: 1G
 
   admission-agent:
-    build: ./backend
+    build:
+      context: ./agents-service
+      dockerfile: Dockerfile.agent
+      args:
+        AGENT_NAME: admission
     container_name: ai-consultant-admission-agent
-    command: ["python", "-m", "agents.specialists.admission_agent"]
+    command: ["python", "-m", "uvicorn", "agents.admission.main:app", "--host", "0.0.0.0", "--port", "8102"]
+    expose:
+      - "8102"
     environment:
-      - AGENT_NAME=admission-agent
+      - AGENT_NAME=admission
       - AGENT_PORT=8102
-      - OLLAMA_URL=http://llm-service:8004
-      - VECTOR_DB_URL=http://chromadb:8000
-      - POSTGRES_URL=postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      - LLM_BASE_URL=http://llm-service:8004
+      - EMBEDDING_BASE_URL=http://llm-service:8004
+      - CHROMA_HOST=chromadb
+      - CHROMA_PORT=8000
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
     depends_on:
-      - llm-service
-      - chromadb
-      - postgres
+      llm-service:
+        condition: service_started
+      chromadb:
+        condition: service_started
     networks:
       - agent-network
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8102/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
     deploy:
       resources:
         limits:
           memory: 1G
 
   faculty-agent:
-    build: ./backend
+    build:
+      context: ./agents-service
+      dockerfile: Dockerfile.agent
+      args:
+        AGENT_NAME: faculty
     container_name: ai-consultant-faculty-agent
-    command: ["python", "-m", "agents.specialists.faculty_agent"]
+    command: ["python", "-m", "uvicorn", "agents.faculty.main:app", "--host", "0.0.0.0", "--port", "8103"]
+    expose:
+      - "8103"
     environment:
-      - AGENT_NAME=faculty-agent
+      - AGENT_NAME=faculty
       - AGENT_PORT=8103
-      - OLLAMA_URL=http://llm-service:8004
-      - VECTOR_DB_URL=http://chromadb:8000
-      - POSTGRES_URL=postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      - LLM_BASE_URL=http://llm-service:8004
+      - EMBEDDING_BASE_URL=http://llm-service:8004
+      - CHROMA_HOST=chromadb
+      - CHROMA_PORT=8000
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
     depends_on:
-      - llm-service
-      - chromadb
-      - postgres
+      llm-service:
+        condition: service_started
+      chromadb:
+        condition: service_started
     networks:
       - agent-network
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8103/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
     deploy:
       resources:
         limits:
           memory: 1G
 
   career-agent:
-    build: ./backend
+    build:
+      context: ./agents-service
+      dockerfile: Dockerfile.agent
+      args:
+        AGENT_NAME: career
     container_name: ai-consultant-career-agent
-    command: ["python", "-m", "agents.specialists.career_agent"]
+    command: ["python", "-m", "uvicorn", "agents.career.main:app", "--host", "0.0.0.0", "--port", "8104"]
+    expose:
+      - "8104"
     environment:
-      - AGENT_NAME=career-agent
+      - AGENT_NAME=career
       - AGENT_PORT=8104
-      - OLLAMA_URL=http://llm-service:8004
-      - VECTOR_DB_URL=http://chromadb:8000
+      - LLM_BASE_URL=http://llm-service:8004
+      - EMBEDDING_BASE_URL=http://llm-service:8004
+      - CHROMA_HOST=chromadb
+      - CHROMA_PORT=8000
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
     depends_on:
-      - llm-service
-      - chromadb
+      llm-service:
+        condition: service_started
+      chromadb:
+        condition: service_started
     networks:
       - agent-network
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8104/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
     deploy:
       resources:
         limits:
           memory: 1G
 
   documents-agent:
-    build: ./backend
+    build:
+      context: ./agents-service
+      dockerfile: Dockerfile.agent
+      args:
+        AGENT_NAME: documents
     container_name: ai-consultant-documents-agent
-    command: ["python", "-m", "agents.specialists.documents_agent"]
+    command: ["python", "-m", "uvicorn", "agents.documents.main:app", "--host", "0.0.0.0", "--port", "8105"]
+    expose:
+      - "8105"
     environment:
-      - AGENT_NAME=documents-agent
+      - AGENT_NAME=documents
       - AGENT_PORT=8105
-      - OLLAMA_URL=http://llm-service:8004
-      - VECTOR_DB_URL=http://chromadb:8000
+      - LLM_BASE_URL=http://llm-service:8004
+      - EMBEDDING_BASE_URL=http://llm-service:8004
+      - CHROMA_HOST=chromadb
+      - CHROMA_PORT=8000
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
     depends_on:
-      - llm-service
-      - chromadb
+      llm-service:
+        condition: service_started
+      chromadb:
+        condition: service_started
     networks:
       - agent-network
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8105/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
     deploy:
       resources:
         limits:
@@ -349,6 +448,12 @@ services:
       - "8002:8002"
     networks:
       - agent-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8002/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
     restart: unless-stopped
     deploy:
       resources:
@@ -377,6 +482,12 @@ services:
       - "8003:8003"
     networks:
       - agent-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8003/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
     restart: unless-stopped
     deploy:
       resources:
@@ -404,6 +515,12 @@ services:
       - "8001:8001"
     networks:
       - agent-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8001/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
     restart: unless-stopped
     deploy:
       resources:
@@ -426,8 +543,8 @@ services:
       - ALLOW_RESET=True
     volumes:
       - chromadb-data:/chroma/chroma-data
-    ports:
-      - "8006:8000"
+    expose:
+      - "8000"
     networks:
       - agent-network
     restart: unless-stopped
@@ -455,8 +572,8 @@ services:
     volumes:
       - postgres-data:/var/lib/postgresql/data
       - ./scripts/init_db.sql:/docker-entrypoint-initdb.d/init.sql:ro
-    ports:
-      - "5432:5432"
+    expose:
+      - "5432"
     networks:
       - agent-network
     restart: unless-stopped
@@ -476,11 +593,11 @@ services:
   redis:
     image: redis:7-alpine
     container_name: ai-consultant-redis
-    command: redis-server --maxmemory 2gb --maxmemory-policy allkeys-lru
+    command: redis-server --maxmemory 2gb --maxmemory-policy allkeys-lru --requirepass ${REDIS_PASSWORD:-changeme}
     volumes:
       - redis-data:/data
-    ports:
-      - "6379:6379"
+    expose:
+      - "6379"
     networks:
       - agent-network
     restart: unless-stopped
@@ -574,140 +691,6 @@ services:
       resources:
         limits:
           memory: 1G
-
-  # ========================================
-  # Specialist Agents (A2A)
-  # ========================================
-  faq-agent:
-    build:
-      context: ./agents-service
-      dockerfile: Dockerfile.agent
-      args:
-        AGENT_NAME: faq
-    container_name: ai-consultant-faq-agent
-    command: ["python", "-m", "uvicorn", "agents.faq.main:app", "--host", "0.0.0.0", "--port", "8101"]
-    environment:
-      - LLM_BASE_URL=http://llm-service:8004
-      - CHROMA_HOST=chromadb
-      - LOG_LEVEL=${LOG_LEVEL:-INFO}
-    ports:
-      - "8101:8101"
-    networks:
-      - agent-network
-    restart: unless-stopped
-    depends_on:
-      - llm-service
-      - chromadb
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8101/health"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 20s
-    deploy:
-      resources:
-        limits:
-          memory: 512M
-
-  admission-agent:
-    build:
-      context: ./agents-service
-      dockerfile: Dockerfile.agent
-      args:
-        AGENT_NAME: admission
-    container_name: ai-consultant-admission-agent
-    command: ["python", "-m", "uvicorn", "agents.admission.main:app", "--host", "0.0.0.0", "--port", "8102"]
-    environment:
-      - LLM_BASE_URL=http://llm-service:8004
-      - CHROMA_HOST=chromadb
-      - LOG_LEVEL=${LOG_LEVEL:-INFO}
-    ports:
-      - "8102:8102"
-    networks:
-      - agent-network
-    restart: unless-stopped
-    depends_on:
-      - llm-service
-      - chromadb
-    deploy:
-      resources:
-        limits:
-          memory: 512M
-
-  faculty-agent:
-    build:
-      context: ./agents-service
-      dockerfile: Dockerfile.agent
-      args:
-        AGENT_NAME: faculty
-    container_name: ai-consultant-faculty-agent
-    command: ["python", "-m", "uvicorn", "agents.faculty.main:app", "--host", "0.0.0.0", "--port", "8103"]
-    environment:
-      - LLM_BASE_URL=http://llm-service:8004
-      - CHROMA_HOST=chromadb
-      - LOG_LEVEL=${LOG_LEVEL:-INFO}
-    ports:
-      - "8103:8103"
-    networks:
-      - agent-network
-    restart: unless-stopped
-    depends_on:
-      - llm-service
-      - chromadb
-    deploy:
-      resources:
-        limits:
-          memory: 512M
-
-  career-agent:
-    build:
-      context: ./agents-service
-      dockerfile: Dockerfile.agent
-      args:
-        AGENT_NAME: career
-    container_name: ai-consultant-career-agent
-    command: ["python", "-m", "uvicorn", "agents.career.main:app", "--host", "0.0.0.0", "--port", "8104"]
-    environment:
-      - LLM_BASE_URL=http://llm-service:8004
-      - CHROMA_HOST=chromadb
-      - LOG_LEVEL=${LOG_LEVEL:-INFO}
-    ports:
-      - "8104:8104"
-    networks:
-      - agent-network
-    restart: unless-stopped
-    depends_on:
-      - llm-service
-      - chromadb
-    deploy:
-      resources:
-        limits:
-          memory: 512M
-
-  documents-agent:
-    build:
-      context: ./agents-service
-      dockerfile: Dockerfile.agent
-      args:
-        AGENT_NAME: documents
-    container_name: ai-consultant-documents-agent
-    command: ["python", "-m", "uvicorn", "agents.documents.main:app", "--host", "0.0.0.0", "--port", "8105"]
-    environment:
-      - LLM_BASE_URL=http://llm-service:8004
-      - CHROMA_HOST=chromadb
-      - LOG_LEVEL=${LOG_LEVEL:-INFO}
-    ports:
-      - "8105:8105"
-    networks:
-      - agent-network
-    restart: unless-stopped
-    depends_on:
-      - llm-service
-      - chromadb
-    deploy:
-      resources:
-        limits:
-          memory: 512M
 
   # ========================================
   # Frontend (Next.js)

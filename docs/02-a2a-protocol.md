@@ -1089,7 +1089,7 @@ services:
       - "8000:8000"
     environment:
       - OLLAMA_URL=http://ollama:11434
-      - VECTOR_DB_URL=http://chromadb:8006
+      - VECTOR_DB_URL=http://chromadb:8000
       - FAQ_AGENT_URL=http://faq-agent:8101
       - ADMISSION_AGENT_URL=http://admission-agent:8102
     depends_on:
@@ -1101,15 +1101,19 @@ services:
       - agent-network
 
   faq-agent:
-    build: ./backend
-    command: python -m agents.specialists.faq_agent
-    ports:
-      - "8101:8101"
+    build:
+      context: ./agents-service
+      dockerfile: Dockerfile.agent
+      args:
+        AGENT_NAME: faq
+    command: python -m uvicorn agents.faq.main:app --host 0.0.0.0 --port 8101
+    expose:
+      - "8101"
     environment:
-      - OLLAMA_URL=http://ollama:11434
-      - VECTOR_DB_URL=http://chromadb:8006
+      - LLM_BASE_URL=http://llm-service:8004
+      - CHROMA_HOST=chromadb
     depends_on:
-      - ollama
+      - llm-service
       - chromadb
     networks:
       - agent-network

@@ -28,9 +28,9 @@ class Settings(BaseSettings):
     LLM_MAX_TOKENS: int = 2048
     LLM_TIMEOUT: int = 60
 
-    # Embeddings
-    EMBEDDING_BASE_URL: str = "http://embedding-service:8006"
-    EMBEDDING_MODEL: str = "BAAI/bge-m3"
+    # Embeddings (uses llm-service OpenAI-compatible /v1/embeddings endpoint)
+    EMBEDDING_BASE_URL: str = "http://llm-service:8004"
+    EMBEDDING_MODEL: str = "bge-m3"
     EMBEDDING_DIM: int = 1024
 
     # Vector DB (ChromaDB)
@@ -65,7 +65,7 @@ class Settings(BaseSettings):
     AVATAR_SERVICE_URL: str = "http://avatar-service:8001"
     TTS_SERVICE_URL: str = "http://tts-service:8003"
     STT_SERVICE_URL: str = "http://stt-service:8002"
-    INTERNAL_SERVICE_TOKEN: str = "change-me-internal-token"
+    INTERNAL_SERVICE_TOKEN: str = Field(default="", description="Shared secret for inter-service auth (required in production)")
 
     # Tools
     TOOL_MAX_ITERATIONS: int = 5

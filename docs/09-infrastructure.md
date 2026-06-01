@@ -247,7 +247,7 @@ services:
       - STT_SERVICE_URL=http://stt-service:8002
       - TTS_SERVICE_URL=http://tts-service:8003
       - AVATAR_SERVICE_URL=http://avatar-service:8001
-      - VECTOR_DB_URL=http://chromadb:8006
+      - VECTOR_DB_URL=http://chromadb:8000
       - REDIS_URL=redis://redis:6379/0
       - POSTGRES_URL=postgresql://consultant:password@postgres:5432/consultant
       - JWT_SECRET=${JWT_SECRET}
@@ -293,7 +293,7 @@ services:
       - FACULTY_AGENT_URL=http://faculty-agent:8103
       - CAREER_AGENT_URL=http://career-agent:8104
       - DOCUMENTS_AGENT_URL=http://documents-agent:8105
-      - VECTOR_DB_URL=http://chromadb:8006
+      - VECTOR_DB_URL=http://chromadb:8000
     depends_on:
       - llm-service
       - chromadb
@@ -315,14 +315,18 @@ services:
   # A2A Specialist Agents
   # ========================================
   faq-agent:
-    build: ./backend
+    build:
+      context: ./agents-service
+      dockerfile: Dockerfile.agent
+      args:
+        AGENT_NAME: faq
     container_name: ai-consultant-faq-agent
-    command: ["python", "-m", "agents.specialists.faq_agent"]
+    command: ["python", "-m", "uvicorn", "agents.faq.main:app", "--host", "0.0.0.0", "--port", "8101"]
     environment:
       - AGENT_NAME=faq-agent
       - AGENT_PORT=8101
       - OLLAMA_URL=http://llm-service:8004
-      - VECTOR_DB_URL=http://chromadb:8006
+      - VECTOR_DB_URL=http://chromadb:8000
     depends_on:
       - llm-service
       - chromadb
@@ -336,14 +340,18 @@ services:
           memory: 1G
 
   admission-agent:
-    build: ./backend
+    build:
+      context: ./agents-service
+      dockerfile: Dockerfile.agent
+      args:
+        AGENT_NAME: admission
     container_name: ai-consultant-admission-agent
-    command: ["python", "-m", "agents.specialists.admission_agent"]
+    command: ["python", "-m", "uvicorn", "agents.admission.main:app", "--host", "0.0.0.0", "--port", "8102"]
     environment:
       - AGENT_NAME=admission-agent
       - AGENT_PORT=8102
       - OLLAMA_URL=http://llm-service:8004
-      - VECTOR_DB_URL=http://chromadb:8006
+      - VECTOR_DB_URL=http://chromadb:8000
       - POSTGRES_URL=postgresql://consultant:password@postgres:5432/consultant
     depends_on:
       - llm-service
@@ -359,14 +367,18 @@ services:
           memory: 1G
 
   faculty-agent:
-    build: ./backend
+    build:
+      context: ./agents-service
+      dockerfile: Dockerfile.agent
+      args:
+        AGENT_NAME: faculty
     container_name: ai-consultant-faculty-agent
-    command: ["python", "-m", "agents.specialists.faculty_agent"]
+    command: ["python", "-m", "uvicorn", "agents.faculty.main:app", "--host", "0.0.0.0", "--port", "8103"]
     environment:
       - AGENT_NAME=faculty-agent
       - AGENT_PORT=8103
       - OLLAMA_URL=http://llm-service:8004
-      - VECTOR_DB_URL=http://chromadb:8006
+      - VECTOR_DB_URL=http://chromadb:8000
       - POSTGRES_URL=postgresql://consultant:password@postgres:5432/consultant
     depends_on:
       - llm-service
@@ -382,14 +394,18 @@ services:
           memory: 1G
 
   career-agent:
-    build: ./backend
+    build:
+      context: ./agents-service
+      dockerfile: Dockerfile.agent
+      args:
+        AGENT_NAME: career
     container_name: ai-consultant-career-agent
-    command: ["python", "-m", "agents.specialists.career_agent"]
+    command: ["python", "-m", "uvicorn", "agents.career.main:app", "--host", "0.0.0.0", "--port", "8104"]
     environment:
       - AGENT_NAME=career-agent
       - AGENT_PORT=8104
       - OLLAMA_URL=http://llm-service:8004
-      - VECTOR_DB_URL=http://chromadb:8006
+      - VECTOR_DB_URL=http://chromadb:8000
     depends_on:
       - llm-service
       - chromadb
@@ -403,14 +419,18 @@ services:
           memory: 1G
 
   documents-agent:
-    build: ./backend
+    build:
+      context: ./agents-service
+      dockerfile: Dockerfile.agent
+      args:
+        AGENT_NAME: documents
     container_name: ai-consultant-documents-agent
-    command: ["python", "-m", "agents.specialists.documents_agent"]
+    command: ["python", "-m", "uvicorn", "agents.documents.main:app", "--host", "0.0.0.0", "--port", "8105"]
     environment:
       - AGENT_NAME=documents-agent
       - AGENT_PORT=8105
       - OLLAMA_URL=http://llm-service:8004
-      - VECTOR_DB_URL=http://chromadb:8006
+      - VECTOR_DB_URL=http://chromadb:8000
     depends_on:
       - llm-service
       - chromadb
@@ -958,7 +978,7 @@ DEFAULT_MODEL=llama3.1:8b-instruct-q5_K_M
 STT_SERVICE_URL=http://stt-service:8002
 TTS_SERVICE_URL=http://tts-service:8003
 AVATAR_SERVICE_URL=http://avatar-service:8001
-VECTOR_DB_URL=http://chromadb:8006
+VECTOR_DB_URL=http://chromadb:8000
 
 # ========================================
 # Monitoring
