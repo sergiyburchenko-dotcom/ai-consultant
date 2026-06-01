@@ -73,8 +73,7 @@ if [ ! -d /opt/ai-consultant ]; then
   log "Cloning repository..."
   mkdir -p /opt
   cd /opt
-  # Replace with your repo URL
-  git clone https://github.com/your-org/Agent_consultant.git ai-consultant
+  git clone https://github.com/sergiyburchenko-dotcom/ai-consultant.git ai-consultant
   cd ai-consultant
 else
   log "Repo already exists at /opt/ai-consultant"
@@ -91,8 +90,14 @@ if [ ! -f .env ]; then
   # Generate random passwords
   POSTGRES_PASS=$(openssl rand -hex 16)
   JWT_SECRET=$(openssl rand -hex 32)
-  sed -i "s/CHANGE_ME_POSTGRES/${POSTGRES_PASS}/" .env
-  sed -i "s/CHANGE_ME_JWT/${JWT_SECRET}/" .env
+  GRAFANA_PASS=$(openssl rand -hex 12)
+  REDIS_PASS=$(openssl rand -hex 16)
+  INTERNAL_TOKEN=$(openssl rand -hex 32)
+  sed -i "s|CHANGE_ME_POSTGRES|${POSTGRES_PASS}|g" .env
+  sed -i "s|CHANGE_ME_JWT|${JWT_SECRET}|g" .env
+  sed -i "s|CHANGE_ME_GRAFANA|${GRAFANA_PASS}|g" .env
+  sed -i "s|CHANGE_ME_REDIS|${REDIS_PASS}|g" .env
+  sed -i "s|CHANGE_ME_INTERNAL|${INTERNAL_TOKEN}|g" .env
   log "Generated random secrets in .env"
 fi
 
@@ -131,6 +136,8 @@ done
 # ============================================
 log "Pulling Llama 3.1 8B model (4.9GB, may take a while)..."
 docker compose exec -T ollama ollama pull llama3.1:8b-instruct-q5_K_M || warn "Model pull failed — run manually later"
+log "Pulling BGE-M3 embedding model (2.3GB)..."
+docker compose exec -T ollama ollama pull bge-m3 || warn "Embedding model pull failed — run manually later"
 
 # ============================================
 # 9. Done
@@ -140,10 +147,12 @@ log "=========================================="
 log "Installation complete!"
 log "=========================================="
 echo ""
-echo "  Frontend:    http://$(hostname -I | awk '{print $1}'):3000"
-echo "  Backend:     http://$(hostname -I | awk '{print $1}'):8000/docs"
-echo "  Orchestrator: http://$(hostname -I | awk '{print $1}'):8000/.well-known/agent.json"
-echo "  Grafana:     http://$(hostname -I | awk '{print $1}'):3001 (admin / \${GRAFANA_PASSWORD})"
+SERVER_IP=$(hostname -I | awk '{print $1}')
+echo "  Server IP:    $SERVER_IP"
+echo "  Frontend:     http://${SERVER_IP}:3000"
+echo "  Backend API:  http://${SERVER_IP}:8000/docs"
+echo "  Orchestrator: http://${SERVER_IP}:8000/.well-known/agent.json"
+echo "  Grafana:      http://${SERVER_IP}:3001 (admin / see .env GRAFANA_PASSWORD)"
 echo ""
 log "Run 'make help' to see available commands"
 log "Run 'docker compose logs -f' to watch logs"

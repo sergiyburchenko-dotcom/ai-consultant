@@ -395,6 +395,12 @@ provision: ## Full Ubuntu server provisioning (run as root: sudo make provision)
 	@echo "→ Running server provisioning (requires root)..."
 	@sudo bash scripts/server/provision.sh
 
+preflight: ## Pre-flight check: verify server is ready (run before provision)
+	@sudo bash scripts/server/preflight.sh
+
+bootstrap: ## One-liner bootstrap (for curl|bash usage, see docs/DEPLOYMENT_RUNBOOK.md)
+	@sudo bash scripts/server/bootstrap.sh
+
 provision-skip-ssl: ## Provision without SSL (run later with make setup-ssl)
 	@sudo bash scripts/server/provision.sh --skip-ssl
 
