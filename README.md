@@ -4,6 +4,10 @@
 [![Docker](https://img.shields.io/badge/Docker-Ready-blue)](docker-compose.yml)
 [![Python 3.11](https://img.shields.io/badge/Python-3.11-blue)](https://www.python.org)
 [![Next.js 14](https://img.shields.io/badge/Next.js-14-black)](https://nextjs.org)
+[![GitHub repo](https://img.shields.io/badge/GitHub-sergiyburchenko--dotcom%2Fai--consultant-blue)](https://github.com/sergiyburchenko-dotcom/ai-consultant)
+[![GitHub stars](https://img.shields.io/github/stars/sergiyburchenko-dotcom/ai-consultant?style=social)](https://github.com/sergiyburchenko-dotcom/ai-consultant/stargazers)
+[![GitHub forks](https://img.shields.io/github/forks/sergiyburchenko-dotcom/ai-consultant?style=social)](https://github.com/sergiyburchenko-dotcom/ai-consultant/network/members)
+[![Last commit](https://img.shields.io/github/last-commit/sergiyburchenko-dotcom/ai-consultant)](https://github.com/sergiyburchenko-dotcom/ai-consultant/commits/main)
 
 > Real-time, voice-enabled AI consultant for university applicants, powered by
 > multi-agent A2A protocol, LivePortrait avatar, and Llama 3.1 with Ukrainian
@@ -274,11 +278,18 @@ Check `NEXT_PUBLIC_BACKEND_URL` in `.env` and Nginx config.
 
 ## 🤝 Contributing
 
-1. Fork the repo
+1. Fork the repo: https://github.com/sergiyburchenko-dotcom/ai-consultant/fork
 2. Create a feature branch (`git checkout -b feat/amazing`)
 3. Commit (`git commit -m 'feat: amazing thing'`)
 4. Push (`git push origin feat/amazing`)
-5. Open a Pull Request
+5. Open a Pull Request: https://github.com/sergiyburchenko-dotcom/ai-consultant/compare
+
+## 🔗 Links
+
+- 📦 Repository: https://github.com/sergiyburchenko-dotcom/ai-consultant
+- 🐛 Issues: https://github.com/sergiyburchenko-dotcom/ai-consultant/issues
+- 💬 Discussions: https://github.com/sergiyburchenko-dotcom/ai-consultant/discussions
+- 📋 Projects: https://github.com/sergiyburchenko-dotcom/ai-consultant/projects
 
 ## 📄 License
 
