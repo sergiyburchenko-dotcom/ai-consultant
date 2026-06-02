@@ -1,0 +1,245 @@
+# Dependabot configuration for AI Consultant
+# Creates weekly PRs to update dependencies.
+# https://docs.github.com/en/code-security/dependabot/dependabot-version-updates
+version: 2
+
+# ============================================
+# Common defaults (applied per-package-ecosystem below)
+# Schedule: every Monday at 09:00 UTC (after security scan runs)
+# Limit: 5-10 open PRs max to avoid noise
+# Group: minor + patch updates together (less PR noise)
+# ============================================
+
+updates:
+
+  # ============================================
+  # Python: backend
+  # ============================================
+  - package-ecosystem: "pip"
+    directory: "/backend"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+      timezone: "UTC"
+    open-pull-requests-limit: 5
+    versioning-strategy: increase
+    labels:
+      - "dependencies"
+      - "python"
+      - "backend"
+    groups:
+      production-dependencies:
+        dependency-type: "production"
+      development-dependencies:
+        dependency-type: "development"
+    commit-message:
+      prefix: "deps(backend)"
+    # Major version bumps need manual review
+    ignore:
+      - dependency-name: "fastapi"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "sqlalchemy"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "pydantic"
+        update-types: ["version-update:semver-major"]
+
+  # ============================================
+  # Python: llm-service
+  # ============================================
+  - package-ecosystem: "pip"
+    directory: "/llm-service"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+      timezone: "UTC"
+    open-pull-requests-limit: 5
+    labels:
+      - "dependencies"
+      - "python"
+      - "llm-service"
+    groups:
+      production-dependencies:
+        dependency-type: "production"
+    commit-message:
+      prefix: "deps(llm-service)"
+
+  # ============================================
+  # Python: stt-service
+  # ============================================
+  - package-ecosystem: "pip"
+    directory: "/stt-service"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+      timezone: "UTC"
+    open-pull-requests-limit: 5
+    labels:
+      - "dependencies"
+      - "python"
+      - "stt-service"
+    groups:
+      production-dependencies:
+        dependency-type: "production"
+    commit-message:
+      prefix: "deps(stt-service)"
+
+  # ============================================
+  # Python: tts-service
+  # ============================================
+  - package-ecosystem: "pip"
+    directory: "/tts-service"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+      timezone: "UTC"
+    open-pull-requests-limit: 5
+    labels:
+      - "dependencies"
+      - "python"
+      - "tts-service"
+    groups:
+      production-dependencies:
+        dependency-type: "production"
+    commit-message:
+      prefix: "deps(tts-service)"
+
+  # ============================================
+  # Python: avatar-service
+  # ============================================
+  - package-ecosystem: "pip"
+    directory: "/avatar-service"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+      timezone: "UTC"
+    open-pull-requests-limit: 5
+    labels:
+      - "dependencies"
+      - "python"
+      - "avatar-service"
+    groups:
+      production-dependencies:
+        dependency-type: "production"
+    commit-message:
+      prefix: "deps(avatar-service)"
+
+  # ============================================
+  # Python: agents-service
+  # ============================================
+  - package-ecosystem: "pip"
+    directory: "/agents-service"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+      timezone: "UTC"
+    open-pull-requests-limit: 5
+    labels:
+      - "dependencies"
+      - "python"
+      - "agents-service"
+    groups:
+      production-dependencies:
+        dependency-type: "production"
+    commit-message:
+      prefix: "deps(agents-service)"
+
+  # ============================================
+  # Python: root (integration tests)
+  # ============================================
+  - package-ecosystem: "pip"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+      timezone: "UTC"
+    open-pull-requests-limit: 3
+    labels:
+      - "dependencies"
+      - "python"
+      - "tests"
+    groups:
+      test-dependencies:
+        dependency-type: "development"
+    commit-message:
+      prefix: "deps(tests)"
+
+  # ============================================
+  # npm: frontend
+  # ============================================
+  - package-ecosystem: "npm"
+    directory: "/frontend"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+      timezone: "UTC"
+    open-pull-requests-limit: 10
+    versioning-strategy: increase
+    labels:
+      - "dependencies"
+      - "javascript"
+      - "frontend"
+    groups:
+      production-dependencies:
+        dependency-type: "production"
+      development-dependencies:
+        dependency-type: "development"
+    commit-message:
+      prefix: "deps(frontend)"
+    # Next.js / React major versions need manual review
+    ignore:
+      - dependency-name: "next"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "react"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "react-dom"
+        update-types: ["version-update:semver-major"]
+
+  # ============================================
+  # Docker: base images
+  # ============================================
+  - package-ecosystem: "docker"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+      timezone: "UTC"
+    open-pull-requests-limit: 5
+    labels:
+      - "dependencies"
+      - "docker"
+    commit-message:
+      prefix: "deps(docker)"
+    # NVIDIA CUDA base images are tied to driver versions
+    ignore:
+      - dependency-name: "nvidia/cuda"
+        update-types: ["version-update:semver-major"]
+
+  # ============================================
+  # GitHub Actions
+  # ============================================
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+      timezone: "UTC"
+    open-pull-requests-limit: 5
+    labels:
+      - "dependencies"
+      - "github-actions"
+    groups:
+      actions:
+        patterns:
+          - "*"
+    commit-message:
+      prefix: "ci"
