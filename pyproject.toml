@@ -1,0 +1,52 @@
+[tool.ruff]
+# Ruff configuration for AI Consultant Python services
+# https://docs.astral.sh/ruff/
+
+line-length = 100
+target-version = "py310"
+extend-exclude = [".venv", "venv", "build", "dist", "__pycache__", "data", "chroma_data"]
+
+[tool.ruff.lint]
+# Conservative ruleset: catch real bugs without being too noisy
+select = [
+    "E",   # pycodestyle errors
+    "W",   # pycodestyle warnings
+    "F",   # pyflakes
+    "I",   # isort
+    "B",   # flake8-bugbear
+    "C4",  # flake8-comprehensions
+    "UP",  # pyupgrade
+    "N",   # pep8-naming
+    "SIM", # flake8-simplify
+    "RUF", # ruff-specific
+]
+ignore = [
+    "E501",   # line too long (handled by formatter)
+    "B008",   # function call in default argument (FastAPI uses this)
+    "RUF012", # mutable class attributes (pydantic models)
+    "N818",   # exception name suffix (some exceptions don't follow convention)
+]
+
+[tool.ruff.lint.per-file-ignores]
+"__init__.py" = ["F401"]  # unused imports in __init__ are OK (re-exports)
+"tests/*" = ["B011"]      # assert False is OK in tests
+"**/tests/*" = ["B011"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["backend", "llm_service", "stt_service", "tts_service", "avatar_service", "agents_service", "shared"]
+combine-as-imports = true
+
+[tool.black]
+line-length = 100
+target-version = ["py310", "py311"]
+extend-exclude = '''
+/(
+    \.venv
+  | venv
+  | build
+  | dist
+  | data
+  | chroma_data
+  | __pycache__
+)/
+'''
