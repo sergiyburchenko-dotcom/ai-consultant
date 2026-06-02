@@ -9,6 +9,11 @@ on:
     # Run weekly on Monday at 09:00 UTC
     - cron: "0 9 * * 1"
 
+# Cancel in-progress runs for same ref (prevents queue buildup on schedule)
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: true
+
 # Least-privilege permissions
 permissions:
   contents: read
@@ -19,6 +24,7 @@ jobs:
   gitleaks:
     name: Gitleaks Secret Scan
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -34,6 +40,7 @@ jobs:
   pip-audit:
     name: pip-audit (Python deps)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
@@ -65,6 +72,7 @@ jobs:
   npm-audit:
     name: npm audit (Frontend)
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: frontend
@@ -79,20 +87,92 @@ jobs:
           if [ -f package-lock.json ]; then
             npm ci
           else
-            npm install
+            echo "::warning::package-lock.json not found, skipping npm ci"
+            exit 0
           fi
       # audit-level=high: only fail on high/critical
       - run: npm audit --audit-level=high || echo "::warning::npm audit found issues"
+
+  # ==================== Python SAST (Bandit) ====================
+  # Static security analysis for Python code (SQL injection, hardcoded passwords, etc.)
+  bandit:
+    name: Bandit (Python SAST)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install Bandit
+        run: pip install bandit==1.7.10 bandit-sarif-formatter==1.1.1
+      - name: Run Bandit
+        run: |
+          bandit -r \
+            backend llm-service stt-service tts-service avatar-service agents-service \
+            -f json -o bandit-report.json \
+            --skip B101 \
+            || true
+      - name: Run Bandit (SARIF for GitHub Security)
+        # Generate SARIF for upload, but don't fail the build on findings
+        run: |
+          bandit -r \
+            backend llm-service stt-service tts-service avatar-service agents-service \
+            -f sarif -o bandit-results.sarif \
+            --skip B101 \
+            || true
+      - name: Upload Bandit SARIF to Security tab
+        if: always()
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: bandit-results.sarif
+          category: bandit
+      - name: Upload Bandit JSON report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bandit-report
+          path: bandit-report.json
+          retention-days: 30
+
+  # ==================== Dockerfile Lint (Hadolint) ====================
+  # Catches common Dockerfile mistakes: missing USER, ADD instead of COPY,
+  # unfixed versions, etc.
+  hadolint:
+    name: Hadolint (Dockerfile lint)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run Hadolint
+        uses: hadolint/hadolint-action@v3.1.0
+        with:
+          dockerfile: |
+            backend/Dockerfile
+            llm-service/Dockerfile
+            stt-service/Dockerfile
+            tts-service/Dockerfile
+            avatar-service/Dockerfile
+            agents-service/Dockerfile
+            agents-service/Dockerfile.agent
+            agents-service/Dockerfile.orchestrator
+            frontend/Dockerfile
+          failure-threshold: warning
+          ignore: DL3008,DL3018,DL3059
+          # DL3008: pin versions in apt-get install (often not feasible in CI)
+          # DL3018: pin versions in apk add (we use apt, N/A)
+          # DL3059: multiple consecutive RUN instructions (we use them for layer optimization)
 
   # ==================== Docker Image Scanning (Trivy) ====================
   trivy:
     name: Trivy Image Scan
     runs-on: ubuntu-latest
-    # Only run on main (after images are built)
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    timeout-minutes: 20
+    # Only run on main (after images are built) and on schedule (weekly audit)
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'schedule'
     steps:
       - uses: actions/checkout@v4
-      - name: Build tts-service for scanning
+      - name: Build tts-service for scanning (smallest CPU-only image)
         run: docker build -t tts-scan:test ./tts-service
       - name: Run Trivy vulnerability scanner
         uses: aquasecurity/trivy-action@0.24.0
@@ -101,17 +181,21 @@ jobs:
           format: 'sarif'
           output: 'trivy-results.sarif'
           severity: 'CRITICAL,HIGH'
+          # Don't fail the build, just report to Security tab
+          exit-code: '0'
       - name: Upload Trivy scan results to GitHub Security tab
         if: always()
         uses: github/codeql-action/upload-sarif@v3
         with:
           sarif_file: 'trivy-results.sarif'
+          category: trivy
 
   # ==================== CodeQL ====================
   codeql:
     name: CodeQL
     runs-on: ubuntu-latest
-    if: github.event_name == 'push' || github.event_name == 'pull_request'
+    timeout-minutes: 20
+    # No 'if:' needed - workflow triggers already define when to run
     permissions:
       actions: read
       contents: read

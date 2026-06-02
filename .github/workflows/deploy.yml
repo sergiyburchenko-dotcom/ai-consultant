@@ -27,6 +27,7 @@ jobs:
   build-and-push:
     name: Build & Push
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -85,6 +86,7 @@ jobs:
   build-agents-variants:
     name: Build Agent ${{ matrix.agent }}
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     needs: [build-and-push]
     strategy:
       fail-fast: false
@@ -133,6 +135,7 @@ jobs:
   build-orchestrator:
     name: Build Orchestrator
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     needs: [build-and-push]
     steps:
       - name: Checkout
@@ -175,6 +178,7 @@ jobs:
   summary:
     name: Build Summary
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     needs: [build-and-push, build-agents-variants, build-orchestrator]
     if: always()
     steps:
