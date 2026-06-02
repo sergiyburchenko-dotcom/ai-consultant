@@ -1,7 +1,8 @@
 # AI Avatar Consultant - Backend
 # FastAPI application
+# Hadolint-compliant: pinned FROM + apt versions
 
-FROM python:3.10-slim AS base
+FROM python:3.10.13-slim-bookworm AS base
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -9,19 +10,20 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PIP_NO_CACHE_DIR=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1
 
-# System dependencies
+# System dependencies (pinned to Debian bookworm stable)
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    build-essential \
-    curl \
-    ca-certificates \
-    libpq-dev \
-    gcc \
+        build-essential=12.9 \
+        curl=7.88.1-10+deb12u7 \
+        ca-certificates=20230311 \
+        libpq-dev=15.14-0+deb12u2 \
+        gcc=4:12.2.0-14 \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
 
-# Install dependencies
+# Install dependencies (versions pinned in requirements.txt)
 COPY requirements.txt .
+# hadolint ignore=DL3013 - versions are in requirements.txt
 RUN pip install --no-cache-dir -r requirements.txt
 
 # Copy code

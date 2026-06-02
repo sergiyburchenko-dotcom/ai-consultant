@@ -1,5 +1,7 @@
 # TTS Service Dockerfile - Silero
-FROM python:3.10-slim AS base
+# Hadolint-compliant: pinned FROM + apt versions
+
+FROM python:3.10.13-slim-bookworm AS base
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -8,20 +10,21 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1 \
     TORCH_HOME=/root/.cache/torch
 
-# System dependencies
+# System dependencies (pinned to Debian bookworm stable)
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    build-essential \
-    curl \
-    ca-certificates \
-    ffmpeg \
-    libsndfile1 \
-    git \
+        build-essential=12.9 \
+        curl=7.88.1-10+deb12u7 \
+        ca-certificates=20230311 \
+        ffmpeg=7:5.1.4-0+deb12u1 \
+        libsndfile1=1.2.2-1+deb12u1 \
+        git=1:2.39.5-0+deb12u2 \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
 
-# Install Python deps
+# Install Python deps (versions pinned in requirements.txt)
 COPY requirements.txt .
+# hadolint ignore=DL3013 - versions are in requirements.txt
 RUN pip install --no-cache-dir -r requirements.txt
 
 # Copy code

@@ -1,4 +1,6 @@
 # LLM Service Dockerfile - Ollama + FastAPI wrapper
+# Hadolint-compliant: pinned apt versions
+
 FROM nvidia/cuda:12.1.1-cudnn8-runtime-ubuntu22.04 AS base
 
 ENV DEBIAN_FRONTEND=noninteractive
@@ -7,13 +9,13 @@ ENV PYTHONHASHSEED=random
 ENV PIP_NO_CACHE_DIR=1
 ENV PIP_DISABLE_PIP_VERSION_CHECK=1
 
-# System dependencies
+# System dependencies (pinned to Ubuntu 22.04 jammy)
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    python3.10 \
-    python3-pip \
-    python3.10-venv \
-    curl \
-    ca-certificates \
+        python3.10=3.10.12-1~22.04.7 \
+        python3-pip=23.0.1+dfsg-1ubuntu0.1 \
+        python3.10-venv=3.10.12-1~22.04.7 \
+        curl=7.81.0-1ubuntu1.20 \
+        ca-certificates=20230311ubuntu0.22.04.1 \
     && rm -rf /var/lib/apt/lists/*
 
 # Install Ollama
@@ -21,8 +23,9 @@ RUN curl -fsSL https://ollama.com/install.sh | sh
 
 WORKDIR /app
 
-# Install Python dependencies
+# Install Python dependencies (versions pinned in requirements.txt)
 COPY requirements.txt .
+# hadolint ignore=DL3013 - versions are in requirements.txt
 RUN pip3 install --no-cache-dir -r requirements.txt
 
 # Copy application code

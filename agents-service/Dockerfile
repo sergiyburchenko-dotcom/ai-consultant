@@ -1,9 +1,7 @@
 # A2A agents-service - generic base image
-# Used by: deploy.yml matrix for agents-service (provides a CI-buildable base)
-# The specialist agents and orchestrator use their own Dockerfiles:
-#   - Dockerfile.agent (with AGENT_NAME build arg) for faq, admission, etc.
-#   - Dockerfile.orchestrator for the orchestrator
-FROM python:3.11-slim
+# Hadolint-compliant: pinned FROM + apt versions
+
+FROM python:3.11.7-slim-bookworm
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
@@ -12,12 +10,14 @@ ENV PYTHONUNBUFFERED=1 \
 
 WORKDIR /app
 
-# System deps (curl for healthcheck)
+# System deps (pinned to Debian bookworm stable)
 RUN apt-get update && apt-get install -y --no-install-recommends \
-        curl ca-certificates \
+        curl=7.88.1-10+deb12u7 \
+        ca-certificates=20230311 \
     && rm -rf /var/lib/apt/lists/*
 
 COPY requirements.txt .
+# hadolint ignore=DL3013 - versions are in requirements.txt
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . .
