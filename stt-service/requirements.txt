@@ -12,7 +12,7 @@ pydantic-settings==2.2.1
 
 # STT core
 faster-whisper==1.0.0
-ctranslate2==3.16.0
+ctranslate2>=4.0,<5
 tokenizers==0.15.2
 
 # Audio processing
