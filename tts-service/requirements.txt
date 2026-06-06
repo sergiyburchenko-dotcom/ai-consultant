@@ -9,9 +9,9 @@ pydantic-settings==2.2.1
 # TTS core
 torch==2.1.2
 torchaudio==2.1.2
-# omegaconf 2.3.0 requires antlr4-python3-runtime==4.9.* which has no
-# wheel for Python 3.10. omegaconf 2.4+ removed the antlr4 dependency.
-omegaconf>=2.4.0
+# omegaconf is an optional dep of torchaudio (used for some config
+# loading features we don't need). Removing it avoids antlr4-python3
+# dependency hell (4.9.* has no cp310 wheel, 4.11+ requires Py3.11+).
 
 # Audio processing
 soundfile==0.12.1
