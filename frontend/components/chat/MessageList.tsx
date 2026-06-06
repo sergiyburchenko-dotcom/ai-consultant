@@ -74,9 +74,6 @@ export function MessageList() {
 }
 
 function SuggestedQuestion({ question }: { question: string }) {
-  const { t } = useTranslation();
-  const [text, setText] = useState("");
-
   return (
     <button
       onClick={() => {
