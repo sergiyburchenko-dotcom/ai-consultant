@@ -453,6 +453,27 @@ install-nvidia: ## Install NVIDIA drivers + nvidia-container-runtime (usage: mak
 	@sudo bash scripts/server/install-nvidia.sh $(DRIVER)
 
 # ============================================
+# Telegram notifications
+# ============================================
+notify-setup: ## Configure Telegram bot for deploy notifications (interactive)
+	@sudo bash scripts/server/setup-telegram.sh
+
+notify-monitor: ## Install systemd health monitor (sends Telegram if services crash)
+	@sudo bash scripts/server/setup-telegram-monitor.sh
+
+notify-test: ## Send test Telegram message
+	@bash scripts/server/telegram-notify.sh --test
+
+deploy-11gb-notify: ## Deploy 11GB GPU stack WITH Telegram notification
+	@sudo bash scripts/server/deploy-with-notify.sh "make deploy-11gb"
+
+deploy-notify: ## Deploy (default profile) WITH Telegram notification
+	@sudo bash scripts/server/deploy-with-notify.sh "make server-deploy"
+
+deploy-24gb-notify: ## Deploy 24GB GPU stack WITH Telegram notification
+	@sudo bash scripts/server/deploy-with-notify.sh "make deploy-24gb"
+
+# ============================================
 # Docs / API
 # ============================================
 api-docs: ## Open API docs in browser (cross-platform)
