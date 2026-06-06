@@ -12,8 +12,9 @@ pydantic-settings==2.2.1
 
 # STT core
 faster-whisper==1.0.0
-ctranslate2>=4.0,<5
-tokenizers==0.15.2
+# ctranslate2 4.5.0 has prebuilt manylinux wheels for cp310
+ctranslate2==4.5.0
+tokenizers>=0.15.0,<0.16
 
 # Audio processing
 pydub==0.25.1
