@@ -32,15 +32,14 @@ python-jose[cryptography]==3.3.0
 passlib[bcrypt]==1.7.4
 bcrypt==4.1.2
 
-# A2A Protocol & Google ADK
-google-adk==0.1.0
-a2a-sdk==0.1.0
-a2a-types==0.1.0
-a2a-utils==0.1.0
+# A2A Protocol — implemented locally in agents-service/shared/a2a/
+# (not using external a2a-sdk/google-adk packages to avoid version coupling)
+# google-adk>=0.4.0
+# a2a-sdk>=1.0.0
 
-# MCP (Model Context Protocol)
-mcp==1.0.0
-fastmcp==0.1.0
+# MCP (Model Context Protocol) — optional, not used in MVP
+# mcp>=1.0.0
+# fastmcp>=0.4.0
 
 # Vector DB
 chromadb==0.4.24
