@@ -106,6 +106,7 @@ services:
       context: ./backend
       dockerfile: Dockerfile
     container_name: ai-consultant-backend
+    env_file: .env
     environment:
       - DEBUG=${DEBUG:-false}
       - LLM_SERVICE_URL=http://llm-service:8004
@@ -115,7 +116,13 @@ services:
       - VECTOR_DB_URL=http://chromadb:8000
       - REDIS_URL=redis://redis:6379/0
       - POSTGRES_URL=postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      - POSTGRES_HOST=postgres
+      - POSTGRES_PORT=5432
+      - POSTGRES_DB=${POSTGRES_DB}
+      - POSTGRES_USER=${POSTGRES_USER}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
       - JWT_SECRET=${JWT_SECRET}
+      - REDIS_PASSWORD=${REDIS_PASSWORD}
     depends_on:
       redis:
         condition: service_healthy
@@ -148,6 +155,7 @@ services:
     container_name: ai-consultant-orchestrator
     ports:
       - "8000:8000"
+    env_file: .env
     environment:
       - AGENT_NAME=orchestrator
       - AGENT_PORT=8000
@@ -388,6 +396,7 @@ services:
       dockerfile: Dockerfile
     container_name: ai-consultant-llm
     runtime: nvidia
+    env_file: .env
     environment:
       - NVIDIA_VISIBLE_DEVICES=all
       - CUDA_VISIBLE_DEVICES=0
@@ -436,6 +445,7 @@ services:
       dockerfile: Dockerfile
     container_name: ai-consultant-stt
     runtime: nvidia
+    env_file: .env
     environment:
       - NVIDIA_VISIBLE_DEVICES=all
       - WHISPER_MODEL=${WHISPER_MODEL:-large-v3}
@@ -473,6 +483,7 @@ services:
       context: ./tts-service
       dockerfile: Dockerfile
     container_name: ai-consultant-tts
+    env_file: .env
     environment:
       - LANGUAGE=uk
       - DEFAULT_SPEAKER=${DEFAULT_SPEAKER:-mykyta}
@@ -503,6 +514,7 @@ services:
       dockerfile: Dockerfile
     container_name: ai-consultant-avatar
     runtime: nvidia
+    env_file: .env
     environment:
       - NVIDIA_VISIBLE_DEVICES=all
       - MODELS_DIR=/app/models
