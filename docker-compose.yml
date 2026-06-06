@@ -655,44 +655,6 @@ services:
           memory: 512M
 
   # ========================================
-  # Orchestrator (A2A multi-agent)
-  # ========================================
-  orchestrator:
-    build:
-      context: ./agents-service
-      dockerfile: Dockerfile.orchestrator
-    container_name: ai-consultant-orchestrator
-    environment:
-      - LLM_BASE_URL=http://llm-service:8004
-      - CHROMA_HOST=chromadb
-      - BACKEND_URL=http://backend:8000
-      - INTERNAL_SERVICE_TOKEN=${INTERNAL_SERVICE_TOKEN}
-      - LOG_LEVEL=${LOG_LEVEL:-INFO}
-    ports:
-      - "8000:8000"
-    networks:
-      - agent-network
-    restart: unless-stopped
-    depends_on:
-      - llm-service
-      - chromadb
-      - faq-agent
-      - admission-agent
-      - faculty-agent
-      - career-agent
-      - documents-agent
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 30s
-    deploy:
-      resources:
-        limits:
-          memory: 1G
-
-  # ========================================
   # Frontend (Next.js)
   # ========================================
   frontend:
