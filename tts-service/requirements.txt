@@ -9,9 +9,9 @@ pydantic-settings==2.2.1
 # TTS core
 torch==2.1.2
 torchaudio==2.1.2
-omegaconf==2.3.0
-# antlr4-python3-runtime 4.9+ requires Python >=3.11, but we're on 3.10
-antlr4-python3-runtime<4.9
+# omegaconf 2.3.0 requires antlr4-python3-runtime==4.9.* which has no
+# wheel for Python 3.10. omegaconf 2.4+ removed the antlr4 dependency.
+omegaconf>=2.4.0
 
 # Audio processing
 soundfile==0.12.1
