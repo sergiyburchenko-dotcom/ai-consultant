@@ -15,6 +15,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         python3.10 \
         python3-pip \
         python3.10-venv \
+        python3.10-dev \
+        build-essential \
+        cmake \
+        pkg-config \
         curl \
         ca-certificates \
         zstd \

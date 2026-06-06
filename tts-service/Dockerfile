@@ -14,9 +14,18 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 # hadolint ignore=DL3008 - apt version pinning removed (was unbuildable)
 RUN apt-get update && apt-get install -y --no-install-recommends \
         build-essential \
+        cmake \
+        pkg-config \
         curl \
         ca-certificates \
         ffmpeg \
+        libavformat-dev \
+        libavcodec-dev \
+        libavdevice-dev \
+        libavutil-dev \
+        libavfilter-dev \
+        libswscale-dev \
+        libswresample-dev \
         libsndfile1 \
         git \
     && rm -rf /var/lib/apt/lists/*
