@@ -31,9 +31,7 @@ WORKDIR /app
 # Install Python deps (versions pinned in requirements.txt)
 COPY requirements.txt .
 # hadolint ignore=DL3013 - versions are in requirements.txt
-# --only-binary=:all: forces pip to use prebuilt wheels only
-RUN pip3 install --no-cache-dir --only-binary=:all: -r requirements.txt || \
-    pip3 install --no-cache-dir -r requirements.txt
+RUN pip3 install --no-cache-dir -r requirements.txt
 
 # Copy code
 COPY . .

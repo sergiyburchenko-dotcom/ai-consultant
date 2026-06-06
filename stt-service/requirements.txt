@@ -12,8 +12,9 @@ pydantic-settings==2.2.1
 
 # STT core
 faster-whisper==1.0.0
-# ctranslate2 4.5.0 has prebuilt manylinux wheels for cp310
-ctranslate2==4.5.0
+# ctranslate2 4.4.0 - has confirmed manylinux_2_17 cp310 wheels
+# (4.5.0+ may have dropped cp310 wheel support)
+ctranslate2==4.4.0
 tokenizers>=0.15.0,<0.16
 
 # Audio processing
