@@ -440,6 +440,18 @@ setup-backup-cron: ## Install daily backup cron job
 server-deploy: ## Deploy app (rebuild + up) on server (usage: make server-deploy [REBUILD=1])
 	@sudo bash scripts/server/deploy.sh $(if $(REBUILD),--rebuild,) $(if $(SKIP_MODELS),--no-models,)
 
+# GPU-specific deploy targets
+deploy-11gb: ## Deploy with 11GB GPU override (RTX 2080 Ti, RTX 3060)
+	@echo "==> Deploying with 11GB GPU override (Ollama on GPU, rest on CPU)..."
+	@docker compose -f docker-compose.yml -f docker-compose.gpu-11gb.yml up -d --build
+
+deploy-24gb: ## Deploy with 24GB GPU override (RTX 4090, RTX 3090)
+	@echo "==> Deploying with 24GB GPU override (all services on GPU)..."
+	@docker compose -f docker-compose.yml -f docker-compose.gpu-24gb.yml up -d --build
+
+install-nvidia: ## Install NVIDIA drivers + nvidia-container-runtime (usage: make install-nvidia [DRIVER=535])
+	@sudo bash scripts/server/install-nvidia.sh $(DRIVER)
+
 # ============================================
 # Docs / API
 # ============================================

@@ -1,0 +1,77 @@
+# GPU override for 11GB VRAM (RTX 2080 Ti, RTX 3060 12GB variants)
+#
+# Strategy: Ollama (LLM) gets GPU, all other services run on CPU.
+# LivePortrait / STT / embeddings work fine on CPU with adjusted models.
+#
+# Usage:
+#   docker compose -f docker-compose.yml -f docker-compose.gpu-11gb.yml up -d
+#
+# Models to use (set in .env):
+#   OLLAMA_MODEL=llama3.1:8b-instruct-q4_K_M     # ~4GB VRAM (was Q5_K_M ~5GB)
+#   WHISPER_MODEL=medium.en                       # ~2GB RAM (was large-v3 ~3GB)
+#   EMBEDDING_MODEL=BAAI/bge-m3                   # ~1GB RAM
+
+services:
+  # ========================================
+  # LLM Service — GPU (priority)
+  # Uses Q4_K_M quantization to fit in 11GB VRAM
+  # (33 layers on GPU = ~4GB, leaves 7GB free)
+  # ========================================
+  llm-service:
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    environment:
+      - NVIDIA_VISIBLE_DEVICES=0
+      - CUDA_VISIBLE_DEVICES=0
+      - DEFAULT_MODEL=llama3.1:8b-instruct-q4_K_M    # was Q5_K_M (5GB)
+      - LLM_GPU_LAYERS=33
+      - OLLAMA_KEEP_ALIVE=10m
+      - OLLAMA_MAX_LOADED_MODELS=1
+      - OLLAMA_NUM_PARALLEL=2
+
+  # ========================================
+  # Avatar Service — CPU (was GPU)
+  # LivePortrait works on CPU at ~1 FPS, sufficient for lip-sync
+  # ========================================
+  avatar-service:
+    runtime: runc          # was: nvidia
+    deploy:
+      resources:
+        limits:
+          cpus: '8'
+          memory: 8G
+    environment:
+      - NVIDIA_VISIBLE_DEVICES=
+      - DEVICE=cpu
+      - SERVICE_PORT=8001
+      - LIVE_PORTRAIT_FPS=1
+
+  # ========================================
+  # STT Service — CPU (was GPU)
+  # Faster-Whisper medium.en on CPU is ~3x realtime (good for Ukrainian)
+  # ========================================
+  stt-service:
+    runtime: runc          # was: nvidia
+    deploy:
+      resources:
+        limits:
+          cpus: '6'
+          memory: 6G
+    environment:
+      - NVIDIA_VISIBLE_DEVICES=
+      - DEVICE=cpu
+      - WHISPER_MODEL=medium.en
+      - COMPUTE_TYPE=int8
+      - LANGUAGE=uk
+      - BEAM_SIZE=3
+
+  # ========================================
+  # Embedding endpoint (served by llm-service)
+  # No separate service — embeddings are part of llm-service.
+  # bge-m3 is small (~1GB) and runs on CPU by default.
+  # ========================================
