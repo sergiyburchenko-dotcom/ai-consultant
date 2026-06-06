@@ -44,14 +44,17 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 # Python symlink
 RUN ln -sf /usr/bin/python3 /usr/bin/python && \
-    python -m pip install --upgrade pip==23.0.1 setuptools==69.0.3 wheel==0.42.0
+    python -m pip install --upgrade "pip>=24.0" "setuptools>=70.0" "wheel>=0.43" \
+        "Cython<3.1"
 
 WORKDIR /app
 
 # Python deps first (better cache)
 COPY requirements.txt .
 # hadolint ignore=DL3013 - versions are in requirements.txt
-RUN pip install --no-cache-dir -r requirements.txt
+# --only-binary=:all: forces prebuilt wheels (av/aiortc/cryptography etc.)
+# to avoid Cython compilation errors on cp310
+RUN pip install --no-cache-dir --only-binary=:all: -r requirements.txt
 
 # App code
 COPY . .

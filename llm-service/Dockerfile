@@ -29,10 +29,13 @@ RUN curl -fsSL https://ollama.com/install.sh | sh
 
 WORKDIR /app
 
+# Upgrade pip for better wheel resolution
+RUN pip3 install --no-cache-dir --upgrade "pip>=24.0" "setuptools>=70.0" "wheel>=0.43"
+
 # Install Python dependencies (versions pinned in requirements.txt)
 COPY requirements.txt .
 # hadolint ignore=DL3013 - versions are in requirements.txt
-RUN pip3 install --no-cache-dir -r requirements.txt
+RUN pip3 install --no-cache-dir --only-binary=:all: -r requirements.txt
 
 # Copy application code
 COPY . .
