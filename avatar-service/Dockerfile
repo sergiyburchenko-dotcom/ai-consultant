@@ -45,16 +45,17 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # Python symlink
 RUN ln -sf /usr/bin/python3 /usr/bin/python && \
     python -m pip install --upgrade "pip>=24.0" "setuptools>=70.0" "wheel>=0.43" \
-        "Cython<3.0"
+        "Cython<3.0" "oldest-supported-numpy"
 
 WORKDIR /app
 
 # Python deps first (better cache)
 # av 10.0.0 has no cp310 manylinux wheel for this platform,
-# so allow source build (Cython<3.0 + libav*-dev handle it).
+# so allow source build. --no-build-isolation forces pip to use
+# our Cython<3.0 instead of installing Cython 3.x in build-isolation venv.
 COPY requirements.txt .
 # hadolint ignore=DL3013 - versions are in requirements.txt
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir --no-build-isolation -r requirements.txt
 
 # App code
 COPY . .
