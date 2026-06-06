@@ -18,6 +18,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         python3.10-dev \
         ffmpeg \
         libsndfile1 \
+        libavformat-dev \
+        libavcodec-dev \
+        libavdevice-dev \
+        libavutil-dev \
+        libavfilter-dev \
+        libswscale-dev \
+        libswresample-dev \
         git \
         curl \
         ca-certificates \
