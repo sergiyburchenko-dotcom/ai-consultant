@@ -474,6 +474,33 @@ deploy-24gb-notify: ## Deploy 24GB GPU stack WITH Telegram notification
 	@sudo bash scripts/server/deploy-with-notify.sh "make deploy-24gb"
 
 # ============================================
+# Telegram bot + daily report
+# ============================================
+bot-install: ## Install Telegram bot daemon (responds to /logs, /restart, etc.)
+	@sudo bash scripts/server/setup-telegram-bot.sh
+
+bot-status: ## Check Telegram bot status
+	@systemctl status ai-consultant-bot.service --no-pager
+
+bot-logs: ## Tail Telegram bot logs
+	@sudo journalctl -u ai-consultant-bot -f
+
+bot-stop: ## Stop Telegram bot
+	@sudo systemctl stop ai-consultant-bot.service
+
+bot-start: ## Start Telegram bot
+	@sudo systemctl start ai-consultant-bot.service
+
+daily-report: ## Send daily status report to Telegram now
+	@sudo systemctl start ai-consultant-daily-report.service
+
+daily-report-status: ## Show daily report timer
+	@systemctl list-timers ai-consultant-daily-report --no-pager
+
+daily-report-logs: ## View daily report logs
+	@sudo journalctl -u ai-consultant-daily-report -f
+
+# ============================================
 # Docs / API
 # ============================================
 api-docs: ## Open API docs in browser (cross-platform)

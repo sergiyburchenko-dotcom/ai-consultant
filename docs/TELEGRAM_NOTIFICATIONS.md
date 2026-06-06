@@ -175,3 +175,86 @@ NOTIFY_DISABLED=true
 # Or rename credentials file
 sudo mv /etc/ai-consultant/telegram.env{,.disabled}
 ```
+
+## Interactive Bot (commands)
+
+Install an interactive bot that responds to commands:
+
+```bash
+sudo make bot-install
+```
+
+This installs two systemd services:
+- `ai-consultant-bot.service` — long-running bot daemon (long-polling)
+- `ai-consultant-daily-report.timer` — daily report at 09:00 Kyiv
+
+### Available commands
+
+| Command | Description |
+|---------|-------------|
+| `/start` | Welcome message |
+| `/help` | List all commands |
+| `/status` | Quick health check (services up/down) |
+| `/services` | Full list of services with state |
+| `/metrics` | GPU VRAM, disk, memory |
+| `/logs <service>` | Last 50 log lines for a service |
+| `/restart <service>` | Restart a service (with confirmation) |
+| `/deploy` | Trigger full deploy (with confirmation) |
+| `/metrics` | System metrics |
+
+### Examples (send in Telegram)
+
+```
+/status
+/services
+/logs avatar-service
+/restart orchestrator
+/metrics
+```
+
+### Daily report
+
+Every morning at 09:00 (Kyiv time) you receive:
+
+```
+🌅 AI Consultant — Daily Report
+📅 2026-06-07 09:00 (EEST)
+
+🟢 Services: 18/18 healthy
+
+🟢 GPU: NVIDIA GeForce RTX 2080 Ti
+  • VRAM: 4234/11264 MB (38%)
+  • Util: 12%, Temp: 41°C
+
+🟢 Disk: 234/843 GB (28% used, 609 GB free)
+  • Docker: 47.2 GB
+
+🟢 Memory: 67/125 GB (54% used)
+
+📊 Last 24 hours:
+  • 🟢 OOM events: 0
+  • 🟢 Container restarts: 0
+  • 🟢 Health check failures: 0
+  • 🚀 Last commit: 3h ago
+
+🌐 URL: http://31.128.183.2:3000
+```
+
+### Bot management
+
+```bash
+make bot-status         # Is bot running?
+make bot-logs           # View logs
+make bot-stop           # Stop bot
+make bot-start          # Start bot
+make daily-report       # Send report now (test)
+make daily-report-logs  # View report logs
+```
+
+### Security
+
+- Bot only responds to `TELEGRAM_CHAT_ID` from `/etc/ai-consultant/telegram.env`
+- Unauthorized users get a polite "⛔ Unauthorized" message
+- `/restart` requires two-step confirmation (prevents accidental restarts)
+- Bot daemon runs as `root` (needs Docker access)
+
