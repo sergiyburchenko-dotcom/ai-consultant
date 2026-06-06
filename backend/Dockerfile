@@ -28,7 +28,8 @@ RUN pip install --no-cache-dir --upgrade "pip>=24.0" "setuptools>=70.0" "wheel>=
 # Install dependencies (versions pinned in requirements.txt)
 COPY requirements.txt .
 # hadolint ignore=DL3013 - versions are in requirements.txt
-RUN pip install --no-cache-dir --no-build-isolation --only-binary=:all: -r requirements.txt
+# --no-build-isolation uses our Cython<3.0
+RUN pip install --no-cache-dir --no-build-isolation -r requirements.txt
 
 # Copy code
 COPY . .
