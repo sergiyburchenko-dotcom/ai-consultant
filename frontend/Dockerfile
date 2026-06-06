@@ -4,7 +4,15 @@
 FROM node:20.18.0-alpine AS deps
 WORKDIR /app
 COPY package.json package-lock.json* ./
-RUN npm ci --ignore-scripts
+# Use npm install (not npm ci) since package-lock.json may not exist
+# in the repo. Once lockfile is committed, switch to npm ci for
+# reproducible builds.
+# hadolint ignore=DL3016 - versions are in package.json
+RUN if [ -f package-lock.json ]; then \
+      npm ci --ignore-scripts; \
+    else \
+      npm install --ignore-scripts --no-audit --no-fund; \
+    fi
 
 FROM node:20.18.0-alpine AS builder
 WORKDIR /app
