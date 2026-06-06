@@ -21,7 +21,10 @@ imageio-ffmpeg==0.4.9
 # ML / models
 torch==2.1.2
 torchvision==0.16.2
-liveportrait==0.0.4
+# liveportrait is not on PyPI — must be installed from GitHub or local copy
+# Code in services/liveportrait_wrapper.py has try/except fallback to
+# simulated mode when not available
+# liveportrait @ git+https://github.com/KwaiVGI/LivePortrait.git
 
 # WebRTC
 aiortc==1.6.0
