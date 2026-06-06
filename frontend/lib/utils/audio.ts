@@ -93,10 +93,10 @@ export function base64ToBlob(base64: string, mimeType: string): Blob {
   return new Blob([ab], { type: mimeType });
 }
 
-export function resampleAudio(
+export async function resampleAudio(
   audioBuffer: AudioBuffer,
   targetSampleRate: number,
-): AudioBuffer {
+): Promise<AudioBuffer> {
   if (audioBuffer.sampleRate === targetSampleRate) return audioBuffer;
   const offlineCtx = new OfflineAudioContext(
     audioBuffer.numberOfChannels,
@@ -107,5 +107,5 @@ export function resampleAudio(
   source.buffer = audioBuffer;
   source.connect(offlineCtx.destination);
   source.start();
-  return offlineCtx.startRendering() as unknown as Promise<AudioBuffer>;
+  return await offlineCtx.startRendering();
 }
