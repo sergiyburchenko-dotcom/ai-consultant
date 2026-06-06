@@ -11,7 +11,10 @@ pydantic==2.6.1
 pydantic-settings==2.2.1
 
 # STT core
-faster-whisper==1.0.0
+# faster-whisper 1.0.0 requires av==11.* which doesn't exist on PyPI
+# (av jumped from 10.x to 12.x). 1.0.3+ requires av 12.x which has wheels.
+faster-whisper==1.0.3
+av==12.0.0
 # ctranslate2 4.4.0 - has confirmed manylinux_2_17 cp310 wheels
 # (4.5.0+ may have dropped cp310 wheel support)
 ctranslate2==4.4.0
