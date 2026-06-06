@@ -15,6 +15,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         python3.10 \
         python3-pip \
         python3.10-venv \
+        python3.10-dev \
         ffmpeg \
         libsndfile1 \
         git \
@@ -30,7 +31,9 @@ WORKDIR /app
 # Install Python deps (versions pinned in requirements.txt)
 COPY requirements.txt .
 # hadolint ignore=DL3013 - versions are in requirements.txt
-RUN pip3 install --no-cache-dir -r requirements.txt
+# --only-binary=:all: forces pip to use prebuilt wheels only
+RUN pip3 install --no-cache-dir --only-binary=:all: -r requirements.txt || \
+    pip3 install --no-cache-dir -r requirements.txt
 
 # Copy code
 COPY . .
