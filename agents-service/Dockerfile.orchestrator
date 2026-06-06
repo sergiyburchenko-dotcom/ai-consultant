@@ -11,9 +11,10 @@ ENV PYTHONUNBUFFERED=1 \
 WORKDIR /app
 
 # System deps (pinned to Debian bookworm stable)
+# hadolint ignore=DL3008 - apt version pinning removed (was unbuildable)
 RUN apt-get update && apt-get install -y --no-install-recommends \
-        curl=7.88.1-10+deb12u7 \
-        ca-certificates=20230311 \
+        curl \
+        ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
 COPY requirements.txt .

@@ -11,13 +11,14 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     TORCH_HOME=/root/.cache/torch
 
 # System dependencies (pinned to Debian bookworm stable)
+# hadolint ignore=DL3008 - apt version pinning removed (was unbuildable)
 RUN apt-get update && apt-get install -y --no-install-recommends \
-        build-essential=12.9 \
-        curl=7.88.1-10+deb12u7 \
-        ca-certificates=20230311 \
-        ffmpeg=7:5.1.4-0+deb12u1 \
-        libsndfile1=1.2.2-1+deb12u1 \
-        git=1:2.39.5-0+deb12u2 \
+        build-essential \
+        curl \
+        ca-certificates \
+        ffmpeg \
+        libsndfile1 \
+        git \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app

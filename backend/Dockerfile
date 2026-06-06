@@ -11,12 +11,13 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1
 
 # System dependencies (pinned to Debian bookworm stable)
+# hadolint ignore=DL3008 - apt version pinning removed (was unbuildable)
 RUN apt-get update && apt-get install -y --no-install-recommends \
-        build-essential=12.9 \
-        curl=7.88.1-10+deb12u7 \
-        ca-certificates=20230311 \
-        libpq-dev=15.14-0+deb12u2 \
-        gcc=4:12.2.0-14 \
+        build-essential \
+        curl \
+        ca-certificates \
+        libpq-dev \
+        gcc \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
