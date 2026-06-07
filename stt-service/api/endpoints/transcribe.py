@@ -32,13 +32,19 @@ logger = get_logger(__name__)
 @router.get("/health", response_model=dict)
 async def health():
     """Detailed health check."""
-    import torch
-
-    cuda_available = torch.cuda.is_available()
-    cuda_device_count = torch.cuda.device_count() if cuda_available else 0
-    cuda_device_name = (
-        torch.cuda.get_device_name(0) if cuda_available and cuda_device_count > 0 else None
-    )
+    cuda_available = settings.WHISPER_DEVICE == "cuda"
+    cuda_device_name = None
+    cuda_device_count = 0
+    if cuda_available:
+        try:
+            import torch
+            cuda_available = torch.cuda.is_available()
+            cuda_device_count = torch.cuda.device_count() if cuda_available else 0
+            cuda_device_name = (
+                torch.cuda.get_device_name(0) if cuda_available and cuda_device_count > 0 else None
+            )
+        except ImportError:
+            cuda_available = False
 
     return {
         "status": "healthy" if transcriber.is_loaded() else "model_not_loaded",
