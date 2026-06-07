@@ -70,7 +70,7 @@ services:
       - agent-network
     restart: unless-stopped
     healthcheck:
-      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/localhost/80' || exit 1"]
+      test: ["CMD", "curl", "-fs", "http://localhost/health"]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -94,7 +94,7 @@ services:
       - agent-network
     restart: unless-stopped
     healthcheck:
-      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/localhost/3000' || exit 1"]
+      test: ["CMD", "wget", "-q", "-O-", "http://localhost:3000/"]
       interval: 30s
       timeout: 10s
       retries: 3
