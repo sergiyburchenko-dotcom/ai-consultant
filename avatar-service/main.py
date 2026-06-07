@@ -38,7 +38,7 @@ setup_logging(settings.LOG_LEVEL, settings.LOG_FORMAT)
 logger = get_logger(__name__)
 
 # ==================== PROMETHEUS METRICS ====================
-ANIMATION_REQUESTS = Counter(
+ANIMATION_REQUESTS = Gauge(
     "avanim",
     "Total animation requests",
     ["avatar_id", "status"],
@@ -48,7 +48,7 @@ ANIMATION_DURATION = Histogram(
     "Animation processing duration",
     buckets=[0.1, 0.5, 1, 2, 5, 10, 30, 60],
 )
-FRAMES_GENERATED = Counter(
+FRAMES_GENERATED = Gauge(
     "avframes",
     "Total frames generated",
     ["avatar_id"],
