@@ -188,5 +188,5 @@ exec python3 -m uvicorn main:app \
     --host "${HOST:-0.0.0.0}" \
     --port "${PORT:-8004}" \
     --workers "${WORKERS:-1}" \
-    --log-level "${LOG_LEVEL:-info,,}" \
+    --log-level "$(echo ${LOG_LEVEL:-info} | tr '[:upper:]' '[:lower:]'),," \
     --no-access-log
