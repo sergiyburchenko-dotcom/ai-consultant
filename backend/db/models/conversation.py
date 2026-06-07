@@ -11,6 +11,7 @@ from db.database import Base
 
 
 class AgentType(str, enum.Enum):
+    GENERAL = "general"
     ADMISSION = "admission"
     CAREER = "career"
     DOCUMENTS = "documents"
