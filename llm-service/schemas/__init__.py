@@ -4,6 +4,9 @@ from .schemas import (
     ChatCompletionChunk,
     ChatCompletionChunkChoice,
     ChatCompletionChunkDelta,
+    ChatCompletionChoice,
+    ChatCompletionRequest,
+    ChatCompletionResponse,
     ChatMessage,
     ChatRequest,
     ChatResponse,
@@ -11,6 +14,7 @@ from .schemas import (
     CompletionChoice,
     CompletionRequest,
     CompletionResponse,
+    DeltaContent,
     EmbeddingData,
     EmbeddingRequest,
     EmbeddingResponse,
@@ -18,6 +22,7 @@ from .schemas import (
     HealthResponse,
     ModelInfo,
     ModelList,
+    UsageInfo,
 )
 
 __all__ = [
@@ -25,6 +30,9 @@ __all__ = [
     "ChatCompletionChunk",
     "ChatCompletionChunkChoice",
     "ChatCompletionChunkDelta",
+    "ChatCompletionChoice",
+    "ChatCompletionRequest",
+    "ChatCompletionResponse",
     "ChatMessage",
     "ChatRequest",
     "ChatResponse",
@@ -32,6 +40,7 @@ __all__ = [
     "CompletionChoice",
     "CompletionRequest",
     "CompletionResponse",
+    "DeltaContent",
     "EmbeddingData",
     "EmbeddingRequest",
     "EmbeddingResponse",
@@ -39,4 +48,5 @@ __all__ = [
     "HealthResponse",
     "ModelInfo",
     "ModelList",
+    "UsageInfo",
 ]

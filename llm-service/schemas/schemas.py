@@ -140,3 +140,33 @@ class ChatCompletionChunk(BaseSchema):
     created: int
     model: str
     choices: List[ChatCompletionChunkChoice]
+
+
+class DeltaContent(BaseSchema):
+    role: Optional[str] = None
+    content: Optional[str] = None
+
+
+class ChatCompletionRequest(ChatRequest):
+    pass
+
+
+class ChatCompletionChoice(BaseSchema):
+    index: int = 0
+    message: ChatMessage
+    finish_reason: str = "stop"
+
+
+class ChatCompletionResponse(BaseSchema):
+    id: str
+    object: str = "chat.completion"
+    created: int
+    model: str
+    choices: List[ChatCompletionChoice]
+    usage: Optional["UsageInfo"] = None
+
+
+class UsageInfo(BaseSchema):
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
+    total_tokens: int = 0
