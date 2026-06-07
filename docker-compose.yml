@@ -62,6 +62,10 @@ services:
     depends_on:
       - frontend
       - backend
+      - avatar-service
+      - stt-service
+      - tts-service
+      - llm-service
     networks:
       - agent-network
     restart: unless-stopped
