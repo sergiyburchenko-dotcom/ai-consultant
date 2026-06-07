@@ -10,19 +10,21 @@ from pythonjsonlogger import jsonlogger
 from core.config import settings
 
 
-def setup_logging() -> None:
+def setup_logging(level: str = None, fmt: str = None) -> None:
     """Configure logging."""
+    log_level = level or settings.LOG_LEVEL
+    log_format = fmt or settings.LOG_FORMAT
     log_path = Path(settings.LOG_PATH)
     log_path.mkdir(parents=True, exist_ok=True)
 
     root_logger = logging.getLogger()
-    root_logger.setLevel(settings.LOG_LEVEL)
+    root_logger.setLevel(log_level)
     root_logger.handlers.clear()
 
     console_handler = logging.StreamHandler(sys.stdout)
-    console_handler.setLevel(settings.LOG_LEVEL)
+    console_handler.setLevel(log_level)
 
-    if settings.LOG_FORMAT == "json":
+    if log_format == "json":
         formatter = jsonlogger.JsonFormatter(
             "%(asctime)s %(name)s %(levelname)s %(message)s",
             datefmt="%Y-%m-%dT%H:%M:%S",

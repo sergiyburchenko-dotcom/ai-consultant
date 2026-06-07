@@ -28,13 +28,13 @@ from core.exceptions import (
     ModelLoadError,
     ValidationError,
 )
-from core.logging import configure_logging, get_logger
+from core.logging import setup_logging, get_logger
 from services.audio2video_pipeline import audio2video_pipeline
 from services.avatar_manager import avatar_manager
 from services.webrtc_streamer import webrtc_streamer
 
 # Configure logging
-configure_logging(settings.LOG_LEVEL, settings.LOG_FORMAT)
+setup_logging(settings.LOG_LEVEL, settings.LOG_FORMAT)
 logger = get_logger(__name__)
 
 # ==================== PROMETHEUS METRICS ====================
