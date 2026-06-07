@@ -416,7 +416,7 @@ services:
       - LLM_MAX_TOKENS=${LLM_MAX_TOKENS:-2048}
       - LLM_GPU_LAYERS=${LLM_GPU_LAYERS:-33}
     volumes:
-      - ollama-data:/root/.ollama
+      - ollama-data:/home/appuser/.ollama
       - ./llm-service/start.sh:/app/start.sh:ro
     command: ["bash", "/app/start.sh"]
     expose:
