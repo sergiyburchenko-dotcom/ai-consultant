@@ -1,5 +1,6 @@
 """Health and model management endpoints."""
 import time
+from datetime import datetime
 from typing import List
 
 from fastapi import APIRouter, HTTPException
@@ -13,14 +14,24 @@ router = APIRouter()
 logger = get_logger(__name__)
 
 
+def _parse_modified_at(value) -> int:
+    """Convert Ollama modified_at string to unix timestamp int."""
+    if not value:
+        return int(time.time())
+    try:
+        if isinstance(value, (int, float)):
+            return int(value)
+        return int(datetime.fromisoformat(str(value).replace("Z", "+00:00")).timestamp())
+    except Exception:
+        return int(time.time())
+
+
 @router.get("/health", response_model=HealthResponse)
 async def health():
     """Detailed health check."""
     ollama_ok = await ollama_client.health_check()
 
     models = []
-    default_model = settings.CUSTOM_MODEL_NAME
-
     if ollama_ok:
         try:
             models_data = await ollama_client.list_models()
@@ -31,13 +42,8 @@ async def health():
     return HealthResponse(
         status="healthy" if ollama_ok else "degraded",
         version=settings.VERSION,
-        ollama={
-            "url": settings.OLLAMA_HOST,
-            "available": ollama_ok,
-        },
+        ollama_running=ollama_ok,
         models=models,
-        default_model=default_model,
-        environment=settings.ENVIRONMENT,
     )
 
 
@@ -49,20 +55,15 @@ async def list_models():
         models = []
 
         for m in models_data:
+            details = m.get("details", {}) or {}
             models.append(
                 ModelInfo(
                     id=m["name"],
-                    created=int(
-                        m.get("modified_at", time.time())
-                    ) if m.get("modified_at") else int(time.time()),
+                    created=_parse_modified_at(m.get("modified_at")),
                     size=m.get("size"),
-                    digest=m.get("digest"),
-                    details={
-                        "format": m.get("details", {}).get("format"),
-                        "family": m.get("details", {}).get("family"),
-                        "parameter_size": m.get("details", {}).get("parameter_size"),
-                        "quantization_level": m.get("details", {}).get("quantization_level"),
-                    },
+                    family=details.get("family"),
+                    parameter_size=details.get("parameter_size"),
+                    quantization_level=details.get("quantization_level"),
                 )
             )
 
