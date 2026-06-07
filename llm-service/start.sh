@@ -8,6 +8,12 @@ echo "======================================"
 echo "  LLM Service - Startup"
 echo "======================================"
 
+# Start Ollama in background
+echo "→ Starting Ollama server..."
+nohup ollama serve > /tmp/ollama.log 2>&1 &
+OLLAMA_PID=$!
+echo "  ✓ Ollama started (PID: $OLLAMA_PID)"
+
 # Configuration
 DEFAULT_MODEL=${DEFAULT_MODEL:-llama3.1:8b-instruct-q5_K_M}
 FALLBACK_MODEL=${FALLBACK_MODEL:-mistral:7b-instruct-q5_K_M}
