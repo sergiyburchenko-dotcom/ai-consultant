@@ -1,6 +1,9 @@
 """Schemas package for llm-service."""
 from .schemas import (
     ChatChoice,
+    ChatCompletionChunk,
+    ChatCompletionChunkChoice,
+    ChatCompletionChunkDelta,
     ChatMessage,
     ChatRequest,
     ChatResponse,
@@ -19,6 +22,9 @@ from .schemas import (
 
 __all__ = [
     "ChatChoice",
+    "ChatCompletionChunk",
+    "ChatCompletionChunkChoice",
+    "ChatCompletionChunkDelta",
     "ChatMessage",
     "ChatRequest",
     "ChatResponse",

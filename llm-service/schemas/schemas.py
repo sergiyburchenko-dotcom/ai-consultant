@@ -121,3 +121,22 @@ class EmbeddingResponse(BaseSchema):
     data: List[EmbeddingData]
     model: str
     usage: EmbeddingUsage
+
+
+class ChatCompletionChunkDelta(BaseSchema):
+    role: Optional[str] = None
+    content: Optional[str] = None
+
+
+class ChatCompletionChunkChoice(BaseSchema):
+    index: int = 0
+    delta: ChatCompletionChunkDelta
+    finish_reason: Optional[str] = None
+
+
+class ChatCompletionChunk(BaseSchema):
+    id: str
+    object: str = "chat.completion.chunk"
+    created: int
+    model: str
+    choices: List[ChatCompletionChunkChoice]
