@@ -9,8 +9,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from api.dependencies import get_required_user
 from core.exceptions import NotFoundError
 from db.database import get_db
-from models.ticket import Ticket, TicketStatus
-from models.user import User
+from db.models.ticket import Ticket, TicketStatus
+from db.models.user import User
 from schemas.base import PaginatedResponse
 from schemas.ticket import TicketCreate, TicketResponse, TicketUpdate
 
@@ -49,7 +49,7 @@ async def list_tickets(
     user: User = Depends(get_required_user),
 ) -> PaginatedResponse[TicketResponse]:
     """List tickets (admin sees all, user sees own)."""
-    from models.user import UserRole
+    from db.models.user import UserRole
 
     query = select(Ticket)
 
@@ -88,7 +88,7 @@ async def get_ticket(
     user: User = Depends(get_required_user),
 ) -> TicketResponse:
     """Get ticket by ID."""
-    from models.user import UserRole
+    from db.models.user import UserRole
 
     query = select(Ticket).where(Ticket.id == ticket_id)
     if user.role != UserRole.ADMIN:
@@ -112,7 +112,7 @@ async def update_ticket(
 ) -> TicketResponse:
     """Update ticket (admin only)."""
     from datetime import datetime, timezone
-    from models.user import UserRole
+    from db.models.user import UserRole
 
     if user.role != UserRole.ADMIN:
         from core.exceptions import AuthorizationError

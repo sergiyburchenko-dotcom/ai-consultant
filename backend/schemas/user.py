@@ -5,7 +5,7 @@ from uuid import UUID
 
 from pydantic import EmailStr, Field
 
-from models.user import UserRole
+from db.models.user import UserRole
 from schemas.base import BaseSchema, TimestampSchema
 
 

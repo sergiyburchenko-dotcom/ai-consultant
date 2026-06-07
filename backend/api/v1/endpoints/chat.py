@@ -19,9 +19,9 @@ from core.config import settings
 from core.exceptions import AgentError
 from core.logging import get_logger
 from db.database import AsyncSessionLocal, get_db
-from models.conversation import AgentType
-from models.message import MessageRole
-from models.session import Session, SessionStatus
+from db.models.conversation import AgentType
+from db.models.message import MessageRole
+from db.models.session import Session, SessionStatus
 from schemas.chat import (
     ChatRequest,
     ChatResponse,
@@ -91,7 +91,7 @@ async def _save_message(
     latency_ms: Optional[int] = None,
 ) -> UUID:
     """Save message to database."""
-    from models.message import Message
+    from db.models.message import Message
 
     msg = Message(
         conversation_id=conversation_id,
@@ -119,7 +119,7 @@ async def _get_or_create_conversation(
     primary_agent: AgentType = AgentType.GENERAL,
 ) -> UUID:
     """Get existing or create new conversation."""
-    from models.conversation import Conversation
+    from db.models.conversation import Conversation
 
     if conversation_id:
         result = await db.execute(

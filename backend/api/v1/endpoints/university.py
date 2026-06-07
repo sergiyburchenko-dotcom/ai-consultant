@@ -8,10 +8,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from db.database import get_db
-from models.admission_rule import AdmissionRule
-from models.faculty import Faculty
-from models.specialty import Specialty
-from models.university import University
+from db.models.admission_rule import AdmissionRule
+from db.models.faculty import Faculty
+from db.models.specialty import Specialty
+from db.models.university import University
 from schemas.base import PaginatedResponse
 from schemas.university import (
     AdmissionRuleResponse,

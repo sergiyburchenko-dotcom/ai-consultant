@@ -15,7 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from core.config import settings  # noqa: E402
 from db.database import Base  # noqa: E402
-from models import *  # noqa: F401,F403,E402
+from db.models import *  # noqa: F401,F403,E402
 
 config = context.config
 

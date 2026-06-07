@@ -5,7 +5,7 @@ from uuid import UUID
 
 from pydantic import Field
 
-from models.ticket import TicketPriority, TicketStatus
+from db.models.ticket import TicketPriority, TicketStatus
 from schemas.base import BaseSchema, TimestampSchema
 
 

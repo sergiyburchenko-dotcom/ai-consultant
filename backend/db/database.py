@@ -54,7 +54,7 @@ async def get_db() -> AsyncGenerator[AsyncSession, None]:
 async def init_db() -> None:
     """Initialize database (create tables if not exist)."""
     async with engine.begin() as conn:
-        from models import (  # noqa: F401
+        from db.models import (  # noqa: F401
             university,
             faculty,
             specialty,

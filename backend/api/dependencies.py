@@ -11,7 +11,7 @@ from core.config import settings
 from core.exceptions import AuthenticationError
 from core.security import decode_token
 from db.database import get_db
-from models.user import User
+from db.models.user import User
 
 security = HTTPBearer(auto_error=False)
 
@@ -68,7 +68,7 @@ async def get_admin_user(
     user: User = Depends(get_required_user),
 ) -> User:
     """Get required admin user (raises 403 if not admin)."""
-    from models.user import UserRole
+    from db.models.user import UserRole
 
     if user.role != UserRole.ADMIN:
         raise HTTPException(

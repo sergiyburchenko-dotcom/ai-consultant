@@ -17,7 +17,7 @@ from core.security import (
     verify_password,
 )
 from db.database import get_db
-from models.user import User
+from db.models.user import User
 from schemas.user import (
     TokenResponse,
     UserLoginRequest,
