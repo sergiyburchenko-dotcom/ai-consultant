@@ -5,7 +5,7 @@ from fastapi import APIRouter, HTTPException
 
 from core.config import settings
 from core.logging import get_logger
-from models.schemas import (
+from schemas import (
     EmbeddingData,
     EmbeddingRequest,
     EmbeddingResponse,
