@@ -17,7 +17,7 @@ from core.exceptions import (
     ValidationError,
 )
 from core.logging import get_logger
-from models.schemas import (
+from schemas import (
     SpeakerInfo,
     SpeakersResponse,
     SynthesisRequest,

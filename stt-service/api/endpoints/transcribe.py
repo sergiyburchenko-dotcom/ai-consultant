@@ -22,7 +22,7 @@ from fastapi.responses import JSONResponse, PlainTextResponse
 from core.config import settings
 from core.exceptions import AudioProcessingError, TranscriptionError
 from core.logging import get_logger
-from models.schemas import TranscriptionResult, TranscriptionSegment, TranscriptionWord
+from schemas import TranscriptionResult, TranscriptionSegment, TranscriptionWord
 from services import AudioProcessor, transcriber
 
 router = APIRouter()
