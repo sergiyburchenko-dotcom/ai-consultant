@@ -20,6 +20,7 @@ class Settings(BaseSettings):
     VERSION: str = "1.0.0"
     SERVICE_NAME: str = "avatar-service"
     SERVICE_VERSION: str = "1.0.0"
+    SERVICE_PORT: int = 8001
     ENVIRONMENT: str = "production"
     DEBUG: bool = False
     LOG_LEVEL: str = "INFO"
