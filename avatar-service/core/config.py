@@ -18,6 +18,8 @@ class Settings(BaseSettings):
     # General
     PROJECT_NAME: str = "Avatar Service"
     VERSION: str = "1.0.0"
+    SERVICE_NAME: str = "avatar-service"
+    SERVICE_VERSION: str = "1.0.0"
     ENVIRONMENT: str = "production"
     DEBUG: bool = False
     LOG_LEVEL: str = "INFO"
