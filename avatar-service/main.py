@@ -248,7 +248,7 @@ async def prometheus_metrics():
 # ==================== MAIN ====================
 if __name__ == "__main__":
     uvicorn.run(
-        "main:app",
+        app,
         host="0.0.0.0",
         port=settings.SERVICE_PORT,
         workers=settings.UVICORN_WORKERS,
