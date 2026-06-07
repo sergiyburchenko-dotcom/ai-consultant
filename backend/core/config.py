@@ -27,6 +27,8 @@ class Settings(BaseSettings):
     LOG_LEVEL: str = "INFO"
     LOG_FORMAT: str = "json"
     LOG_PATH: str = "./logs"
+    LOG_MAX_SIZE_MB: int = 10
+    LOG_BACKUP_COUNT: int = 5
     TZ: str = "Europe/Kyiv"
 
     # ===========================
