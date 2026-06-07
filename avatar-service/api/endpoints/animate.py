@@ -14,7 +14,7 @@ from api.dependencies import get_pipeline, verify_internal_token
 from core.config import settings
 from core.exceptions import AnimationError, ValidationError
 from core.logging import get_logger
-from models.schemas import AnimationRequest, AnimationResult, AnimationStreamChunk
+from schemas import AnimationRequest, AnimationResult, AnimationStreamChunk
 from services.audio2video_pipeline import Audio2VideoPipeline
 from services.video_handler import VideoHandler
 

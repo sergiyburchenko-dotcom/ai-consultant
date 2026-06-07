@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, WebSocket, status
 from api.dependencies import get_webrtc_streamer, verify_internal_token
 from core.config import settings
 from core.logging import get_logger
-from models.schemas import (
+from schemas import (
     WebRTCAnswer,
     WebRTCIceCandidate,
     WebRTCOffer,

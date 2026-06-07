@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, s
 from api.dependencies import get_avatar_manager, verify_internal_token
 from core.exceptions import AvatarNotFoundError, ValidationError
 from core.logging import get_logger
-from models.schemas import AvatarCreate, AvatarInfo, AvatarList
+from schemas import AvatarCreate, AvatarInfo, AvatarList
 from services.avatar_manager import AvatarManager
 
 router = APIRouter()
