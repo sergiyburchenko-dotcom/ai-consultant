@@ -50,6 +50,9 @@ class ChatRequest(BaseSchema):
     stream: bool = False
     stop: Optional[List[str]] = None
     system: Optional[str] = None
+    presence_penalty: Optional[float] = None
+    frequency_penalty: Optional[float] = None
+    options: Optional[Dict[str, Any]] = None
 
 
 class ChatChoice(BaseSchema):
