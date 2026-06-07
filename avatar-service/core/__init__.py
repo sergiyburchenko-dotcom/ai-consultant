@@ -3,6 +3,7 @@ from core.config import settings, get_settings
 from core.logging import setup_logging, get_logger
 from core.exceptions import (
     AppException,
+    AvatarServiceError,
     ModelLoadError,
     AnimationError,
     VideoProcessingError,
@@ -16,6 +17,7 @@ __all__ = [
     "setup_logging",
     "get_logger",
     "AppException",
+    "AvatarServiceError",
     "ModelLoadError",
     "AnimationError",
     "VideoProcessingError",

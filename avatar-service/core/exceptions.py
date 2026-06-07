@@ -13,6 +13,12 @@ class AppException(Exception):
         super().__init__(self.message)
 
 
+class AvatarServiceError(AppException):
+    """Generic avatar service error."""
+    status_code = 500
+    error_code = "avatar_service_error"
+
+
 class ModelLoadError(AppException):
     status_code = 503
     error_code = "model_load_error"
