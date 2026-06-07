@@ -21,6 +21,10 @@ class Settings(BaseSettings):
     SERVICE_NAME: str = "avatar-service"
     SERVICE_VERSION: str = "1.0.0"
     SERVICE_PORT: int = 8001
+    PRELOAD_MODEL: bool = True
+    UVICORN_WORKERS: int = 1
+    MAX_CONCURRENT_REQUESTS: int = 5
+    TEMP_DIR: str = "/tmp/avatar-temp"
     ENVIRONMENT: str = "production"
     DEBUG: bool = False
     LOG_LEVEL: str = "INFO"
