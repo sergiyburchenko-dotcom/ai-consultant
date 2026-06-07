@@ -39,17 +39,17 @@ logger = get_logger(__name__)
 
 # ==================== PROMETHEUS METRICS ====================
 ANIMATION_REQUESTS = Counter(
-    "avatar_animation_requests",
+    "avanim",
     "Total animation requests",
     ["avatar_id", "status"],
 )
 ANIMATION_DURATION = Histogram(
-    "avatar_animation_duration_seconds",
+    "avdur",
     "Animation processing duration",
     buckets=[0.1, 0.5, 1, 2, 5, 10, 30, 60],
 )
 FRAMES_GENERATED = Counter(
-    "avatar_frames_generated",
+    "avframes",
     "Total frames generated",
     ["avatar_id"],
 )
