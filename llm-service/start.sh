@@ -18,7 +18,7 @@ echo "  ✓ Ollama started (PID: $OLLAMA_PID)"
 DEFAULT_MODEL=${DEFAULT_MODEL:-llama3.1:8b-instruct-q5_K_M}
 FALLBACK_MODEL=${FALLBACK_MODEL:-mistral:7b-instruct-q5_K_M}
 CUSTOM_MODEL_NAME=${CUSTOM_MODEL_NAME:-consultant-uk}
-EMBEDDING_MODEL=${EMBEDDING_MODEL:-bge-m3}
+EMBEDDING_MODEL=${EMBEDDING_MODEL:-nomic-embed-text}
 
 # ============================================
 # 1. Wait for Ollama
