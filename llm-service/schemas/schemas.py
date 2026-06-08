@@ -53,6 +53,11 @@ class ChatRequest(BaseSchema):
     presence_penalty: Optional[float] = None
     frequency_penalty: Optional[float] = None
     options: Optional[Dict[str, Any]] = None
+    format: Optional[str] = None
+    keep_alive: Optional[str] = None
+    seed: Optional[int] = None
+    num_predict: Optional[int] = None
+    raw: Optional[bool] = None
 
 
 class ChatChoice(BaseSchema):
@@ -85,6 +90,11 @@ class CompletionRequest(BaseSchema):
     max_tokens: Optional[int] = 2048
     stream: bool = False
     stop: Optional[List[str]] = None
+    system: Optional[str] = None
+    context: Optional[int] = None
+    format: Optional[str] = None
+    keep_alive: Optional[str] = None
+    options: Optional[Dict[str, Any]] = None
 
 
 class CompletionChoice(BaseSchema):
@@ -106,6 +116,7 @@ class EmbeddingRequest(BaseSchema):
     model: str
     input: Any  # str or List[str]
     encoding_format: Optional[str] = "float"
+    keep_alive: Optional[str] = None
 
 
 class EmbeddingData(BaseSchema):
