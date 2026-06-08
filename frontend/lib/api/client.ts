@@ -121,17 +121,17 @@ export class ApiClient {
 
 // Singleton instances
 export const backendClient = new ApiClient(
-  process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:8000",
+  process.env.NEXT_PUBLIC_BACKEND_URL || "",
 );
 export const avatarClient = new ApiClient(
-  process.env.NEXT_PUBLIC_AVATAR_SERVICE_URL || "http://localhost:8001",
+  process.env.NEXT_PUBLIC_AVATAR_SERVICE_URL || "/avatar",
 );
 export const sttClient = new ApiClient(
-  process.env.NEXT_PUBLIC_STT_SERVICE_URL || "http://localhost:8002",
+  process.env.NEXT_PUBLIC_STT_SERVICE_URL || "",
 );
 export const ttsClient = new ApiClient(
-  process.env.NEXT_PUBLIC_TTS_SERVICE_URL || "http://localhost:8003",
+  process.env.NEXT_PUBLIC_TTS_SERVICE_URL || "",
 );
 export const llmClient = new ApiClient(
-  process.env.NEXT_PUBLIC_LLM_SERVICE_URL || "http://localhost:8004",
+  process.env.NEXT_PUBLIC_LLM_SERVICE_URL || "",
 );
