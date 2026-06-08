@@ -24,27 +24,19 @@ export function useChat() {
   const [connected, setConnected] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const wsBaseRef = useRef<string>("");
-
-  // Compute WS URL on client side only
-  useEffect(() => {
-    if (typeof window !== "undefined") {
-      wsBaseRef.current = process.env.NEXT_PUBLIC_WS_URL || `ws://${window.location.host}`;
-    }
-  }, []);
-
-  // Ensure session
-  useEffect(() => {
-    if (!currentSessionId) {
-      createSession();
-    }
-  }, [currentSessionId, createSession]);
+  const getWsBase = () => {
+    if (typeof window === "undefined") return "";
+    return process.env.NEXT_PUBLIC_WS_URL || `ws://${window.location.host}`;
+  };
 
   const connect = useCallback(() => {
     if (wsRef.current?.readyState === WebSocket.OPEN) return;
     if (wsRef.current) wsRef.current.close();
 
-    const ws = new WebSocket(`${wsBaseRef.current}/api/v1/chat/chat/ws`);
+    const base = getWsBase();
+    if (!base) return;
+
+    const ws = new WebSocket(`${base}/api/v1/chat/chat/ws`);
 
     ws.onopen = () => {
       setConnected(true);
@@ -75,6 +67,24 @@ export function useChat() {
 
     wsRef.current = ws;
   }, []);
+
+  // Ensure session
+  useEffect(() => {
+    if (!currentSessionId) {
+      createSession();
+    }
+  }, [currentSessionId, createSession]);
+
+  // Auto-connect on mount
+  useEffect(() => {
+    connect();
+    return () => {
+      if (wsRef.current) {
+        wsRef.current.close();
+        wsRef.current = null;
+      }
+    };
+  }, [connect]);
 
   const handleChunk = useCallback(
     (chunk: ChatChunk) => {

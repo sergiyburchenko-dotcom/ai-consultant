@@ -32,11 +32,18 @@ export class ApiClient {
   }
 
   buildUrl(path: string, params?: Record<string, string | number | boolean | undefined>): string {
-    let base = this.baseUrl || (typeof window !== "undefined" ? window.location.origin : "http://localhost");
-    if (base && !base.startsWith("http")) {
-      base = (typeof window !== "undefined" ? window.location.origin : "http://localhost") + base;
+    const rawBase = this.baseUrl || "";
+    let url: URL;
+
+    if (rawBase.startsWith("http")) {
+      url = new URL(path.startsWith("/") ? path : `/${path}`, rawBase);
+    } else {
+      const origin = typeof window !== "undefined" ? window.location.origin : "http://localhost";
+      const prefix = rawBase.endsWith("/") ? rawBase.slice(0, -1) : rawBase;
+      const suffix = path.startsWith("/") ? path : `/${path}`;
+      url = new URL(prefix + suffix, origin);
     }
-    const url = new URL(path.startsWith("/") ? path : `/${path}`, base);
+
     if (params) {
       Object.entries(params).forEach(([k, v]) => {
         if (v !== undefined && v !== null) url.searchParams.set(k, String(v));
