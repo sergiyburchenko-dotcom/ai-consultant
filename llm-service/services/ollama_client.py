@@ -375,14 +375,18 @@ class OllamaClient:
             if not self._client:
                 await self.connect()
 
+            payload = {
+                "model": model,
+                "prompt": prompt,
+            }
+            if options:
+                payload["options"] = options
+            if keep_alive:
+                payload["keep_alive"] = keep_alive
+
             response = await self._client.post(
                 "/api/embeddings",
-                json={
-                    "model": model,
-                    "prompt": prompt,
-                    "options": options or {"embedding_only": True},
-                    "keep_alive": keep_alive or "5m",
-                },
+                json=payload,
                 timeout=settings.REQUEST_TIMEOUT,
             )
             response.raise_for_status()
