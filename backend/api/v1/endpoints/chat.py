@@ -2,7 +2,7 @@
 import asyncio
 import json
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 from uuid import UUID
 
@@ -159,9 +159,9 @@ async def chat(
     now = datetime.now(timezone.utc)
 
     new_session = Session(
-        session_token=session_token,
-        started_at=now,
-        last_activity_at=now,
+        token_hash=session_token,
+        status=SessionStatus.ACTIVE,
+        expires_at=now + timedelta(hours=24),
     )
     db.add(new_session)
     await db.commit()
@@ -251,10 +251,9 @@ async def chat_websocket(
         now = datetime.now(timezone.utc)
 
         new_session = Session(
-            session_token=session_token,
-            started_at=now,
-            last_activity_at=now,
+            token_hash=session_token,
             status=SessionStatus.ACTIVE,
+            expires_at=now + timedelta(hours=24),
         )
         db.add(new_session)
         await db.commit()
