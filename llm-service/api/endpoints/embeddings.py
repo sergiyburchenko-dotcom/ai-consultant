@@ -26,39 +26,19 @@ async def create_embeddings(request: EmbeddingRequest):
     if not inputs:
         raise HTTPException(status_code=422, detail="input is required")
 
-    # Batch if needed
-    if len(inputs) > settings.EMBEDDING_BATCH_SIZE:
-        # Process in batches
-        all_embeddings = []
-        for i in range(0, len(inputs), settings.EMBEDDING_BATCH_SIZE):
-            batch = inputs[i:i + settings.EMBEDDING_BATCH_SIZE]
-            try:
-                result = await ollama_client.embeddings(
-                    model=request.model,
-                    prompt=batch,
-                    keep_alive=request.keep_alive,
-                )
-                all_embeddings.extend(result.get("embedding", []))
-            except Exception as e:
-                logger.error("embeddings_batch_failed", error=str(e))
-                raise HTTPException(status_code=500, detail=str(e))
-        embeddings = all_embeddings
-    else:
+    # Build embeddings one at a time (Ollama doesn't support batch natively)
+    embeddings = []
+    for inp in inputs:
         try:
-            # Ollama /api/embeddings expects prompt as string
-            prompt_text = inputs[0] if len(inputs) == 1 else "\n".join(inputs)
             result = await ollama_client.embeddings(
                 model=request.model,
-                prompt=prompt_text,
+                prompt=inp,
                 keep_alive=request.keep_alive,
             )
-            # Handle both single and batch response
-            if isinstance(result.get("embedding"), list) and result["embedding"] and isinstance(result["embedding"][0], list):
-                embeddings = result["embedding"]
-            else:
-                embeddings = [result.get("embedding", [])]
+            emb = result.get("embedding", [])
+            embeddings.append(emb)
         except Exception as e:
-            logger.error("embeddings_failed", error=str(e))
+            logger.error("embeddings_single_failed", error=str(e))
             raise HTTPException(status_code=500, detail=str(e))
 
     # Build response
