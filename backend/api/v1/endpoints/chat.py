@@ -161,7 +161,7 @@ async def chat(
     new_session = Session(
         token_hash=session_token,
         status=SessionStatus.ACTIVE,
-        expires_at=now + timedelta(hours=24),
+        expires_at=(now + timedelta(hours=24)).replace(tzinfo=None),
     )
     db.add(new_session)
     await db.commit()
@@ -253,7 +253,7 @@ async def chat_websocket(
         new_session = Session(
             token_hash=session_token,
             status=SessionStatus.ACTIVE,
-            expires_at=now + timedelta(hours=24),
+            expires_at=(now + timedelta(hours=24)).replace(tzinfo=None),
         )
         db.add(new_session)
         await db.commit()
