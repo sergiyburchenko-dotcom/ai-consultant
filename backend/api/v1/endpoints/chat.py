@@ -347,17 +347,19 @@ async def chat_websocket(
     finally:
         await manager.disconnect(session_id_str)
         # Update session status
-        async with AsyncSessionLocal() as db:
-            from sqlalchemy import update
-            await db.execute(
-                update(Session)
-                .where(Session.id == session_uuid)
-                .values(
-                    status=SessionStatus.TERMINATED,
-                    ended_at=datetime.now(timezone.utc),
+        try:
+            async with AsyncSessionLocal() as db:
+                from sqlalchemy import update
+                await db.execute(
+                    update(Session)
+                    .where(Session.id == session_uuid)
+                    .values(
+                        status=SessionStatus.TERMINATED,
+                    )
                 )
-            )
-            await db.commit()
+                await db.commit()
+        except Exception:
+            pass
 
 
 async def _process_ws_message(
