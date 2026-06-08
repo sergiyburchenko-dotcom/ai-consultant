@@ -45,9 +45,11 @@ async def create_embeddings(request: EmbeddingRequest):
         embeddings = all_embeddings
     else:
         try:
+            # Ollama /api/embeddings expects prompt as string
+            prompt_text = inputs[0] if len(inputs) == 1 else "\n".join(inputs)
             result = await ollama_client.embeddings(
                 model=request.model,
-                prompt=inputs,
+                prompt=prompt_text,
                 keep_alive=request.keep_alive,
             )
             # Handle both single and batch response
