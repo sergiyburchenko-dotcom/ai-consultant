@@ -49,8 +49,7 @@ class ConnectionManager:
         self._lock = asyncio.Lock()
 
     async def connect(self, session_id: str, websocket: WebSocket) -> None:
-        """Accept and register connection."""
-        await websocket.accept()
+        """Register connection (websocket already accepted by endpoint)."""
         async with self._lock:
             if len(self.active_connections) >= settings.WEBSOCKET_MAX_CONNECTIONS:
                 await websocket.close(code=1008, reason="Max connections reached")

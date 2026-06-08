@@ -35,7 +35,7 @@ export const useSettingsStore = create<SettingsState>()(
       theme: "light",
       language: "uk",
       ttsEnabled: true,
-      avatarEnabled: true,
+      avatarEnabled: false,
       voiceInputEnabled: true,
       ttsVoice: "uk_ua_001",
       ttsSpeed: 1.0,
