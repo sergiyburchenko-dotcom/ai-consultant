@@ -554,7 +554,7 @@ services:
   # Vector Database (ChromaDB)
   # ========================================
   chromadb:
-    image: chromadb/chroma:latest
+    image: chromadb/chroma:0.4.24
     container_name: ai-consultant-chromadb
     environment:
       - ANONYMIZED_TELEMETRY=False
