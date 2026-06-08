@@ -233,6 +233,12 @@ async def root():
     }
 
 
+@app.get("/health", tags=["root"])
+async def health():
+    """Health check (used by backend)."""
+    return {"status": "ok", "service": "avatar-service", "version": settings.SERVICE_VERSION}
+
+
 @app.get("/metrics", tags=["monitoring"])
 async def prometheus_metrics():
     """Prometheus metrics endpoint."""

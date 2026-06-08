@@ -94,6 +94,7 @@ class Settings(BaseSettings):
     WEBRTC_VIDEO_CODEC: str = "VP8"  # VP8, VP9, H264
     WEBRTC_VIDEO_BITRATE: int = 1500000  # 1.5 Mbps
     WEBRTC_AUDIO_BITRATE: int = 64000  # 64 kbps
+    WEBRTC_SESSION_TIMEOUT: int = 300  # 5 minutes
 
     # Streaming
     STREAMING_CHUNK_MS: int = 200  # 200ms chunks
