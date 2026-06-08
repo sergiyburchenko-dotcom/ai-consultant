@@ -93,18 +93,25 @@ async def _save_message(
     """Save message to database."""
     from db.models.message import Message
 
+    metadata = {}
+    if agent_type:
+        metadata["agent_type"] = agent_type.value
+    if audio_url:
+        metadata["audio_url"] = audio_url
+    if video_url:
+        metadata["video_url"] = video_url
+    if sources:
+        metadata["sources"] = sources
+    if tokens_used:
+        metadata["tokens_used"] = tokens_used
+    if latency_ms:
+        metadata["latency_ms"] = latency_ms
+
     msg = Message(
         conversation_id=conversation_id,
-        session_id=session_id,
         role=role,
-        agent_type=agent_type.value if agent_type else None,
         content=content,
-        content_type="text",
-        audio_url=audio_url,
-        video_url=video_url,
-        sources=sources or [],
-        tokens_used=tokens_used,
-        latency_ms=latency_ms,
+        metadata_json=metadata,
     )
     db.add(msg)
     await db.commit()
@@ -129,13 +136,10 @@ async def _get_or_create_conversation(
         if conv:
             return conv.id
 
-    # Create new
     conv = Conversation(
-        session_id=session_id,
-        primary_agent=primary_agent,
-        agents_involved=[primary_agent],
-        started_at=datetime.now(timezone.utc),
-        last_message_at=datetime.now(timezone.utc),
+        user_id=session_id,
+        agent_type=primary_agent,
+        metadata_json={},
     )
     db.add(conv)
     await db.commit()
