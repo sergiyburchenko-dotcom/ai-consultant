@@ -96,6 +96,9 @@ class Settings(BaseSettings):
     WEBRTC_AUDIO_BITRATE: int = 64000  # 64 kbps
     WEBRTC_SESSION_TIMEOUT: int = 300  # 5 minutes
 
+    # Internal auth
+    INTERNAL_SERVICE_TOKEN: str = ""
+
     # Streaming
     STREAMING_CHUNK_MS: int = 200  # 200ms chunks
     STREAMING_BUFFER_SIZE: int = 10  # frames
