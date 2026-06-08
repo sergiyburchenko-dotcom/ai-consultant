@@ -102,10 +102,11 @@ class MultiAgentCoordinator:
             response = await client.post("/a2a/json-rpc", json=payload)
             elapsed = time.time() - start
 
-            if "error" in response:
+            if "error" in response and response["error"] is not None:
+                err = response["error"]
                 return {
                     "success": False,
-                    "error": response["error"].get("message", "Unknown error"),
+                    "error": err.get("message", "Unknown error") if isinstance(err, dict) else str(err),
                     "agent": agent.domain,
                     "elapsed": elapsed,
                 }

@@ -198,9 +198,15 @@ async def chat(
             language=request.language,
         )
 
-        response_text = result.get("result", {}).get("response", "")
-        agent_type_str = result.get("result", {}).get("agentType", "general")
-        sources = result.get("result", {}).get("sources", [])
+        rpc_result = result.get("result", {})
+        artifacts = rpc_result.get("artifacts", [])
+        response_text = ""
+        for a in artifacts:
+            if a.get("type") == "text":
+                response_text += a.get("content", "")
+        status = rpc_result.get("status", {})
+        agent_type_str = status.get("message", {}).get("metadata", {}).get("agent_type", "general") if status.get("message") else "general"
+        sources = rpc_result.get("metadata", {}).get("sources", [])
 
         # Convert agent type
         try:
@@ -431,9 +437,14 @@ async def _process_ws_message(
                 conversation_id=str(conv_id),
                 language=language,
             )
-            full_response = result.get("result", {}).get("response", "")
-            agent_type_str = result.get("result", {}).get("agentType", "general")
-            sources = result.get("result", {}).get("sources", [])
+            rpc_result = result.get("result", {})
+            artifacts = rpc_result.get("artifacts", [])
+            full_response = ""
+            for a in artifacts:
+                if a.get("type") == "text":
+                    full_response += a.get("content", "")
+            agent_type_str = "general"
+            sources = rpc_result.get("metadata", {}).get("sources", [])
 
             await websocket.send_json({
                 "type": "content",
