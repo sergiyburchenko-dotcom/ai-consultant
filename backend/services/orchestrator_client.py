@@ -62,7 +62,7 @@ class OrchestratorClient(BaseHTTPClient):
             }
 
             response = await self.post(
-                "/",
+                "/a2a/json-rpc",
                 json=payload,
                 headers={"Content-Type": "application/json"},
             )
@@ -101,7 +101,7 @@ class OrchestratorClient(BaseHTTPClient):
 
             async with self._client.stream(
                 "POST",
-                "/",
+                "/a2a/json-rpc",
                 json=payload,
                 headers={
                     "Content-Type": "application/json",
