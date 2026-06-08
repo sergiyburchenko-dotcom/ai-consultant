@@ -37,22 +37,25 @@ class EmbeddingService:
         return embeddings[0]
 
     async def embed_texts(self, texts: List[str]) -> List[List[float]]:
-        """Embed multiple texts (batched) using OpenAI-compatible API."""
+        """Embed multiple texts using OpenAI-compatible API (one at a time for Ollama compat)."""
         if not texts:
             return []
 
-        try:
-            client = await self._get_client()
-            r = await client.post(
-                "/v1/embeddings",
-                json={"input": texts, "model": self.model},
-            )
-            r.raise_for_status()
-            data = r.json()["data"]
-            return [item["embedding"] for item in sorted(data, key=lambda x: x["index"])]
-        except Exception as e:
-            logger.error("embedding_failed", error=str(e), count=len(texts))
-            return [[0.0] * self.dim for _ in texts]
+        embeddings = []
+        for t in texts:
+            try:
+                client = await self._get_client()
+                r = await client.post(
+                    "/v1/embeddings",
+                    json={"input": t, "model": self.model},
+                )
+                r.raise_for_status()
+                emb = r.json()["data"][0]["embedding"]
+                embeddings.append(emb)
+            except Exception as e:
+                logger.error("embedding_failed", error=str(e))
+                embeddings.append([0.0] * self.dim)
+        return embeddings
 
     async def health(self) -> bool:
         try:
