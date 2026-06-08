@@ -25,7 +25,6 @@ logger = get_logger(__name__)
 @router.post("/sessions")
 async def create_session(
     avatar_id: str = None,
-    token: str = Depends(verify_internal_token),
     streamer: WebRTCStreamer = Depends(get_webrtc_streamer),
 ):
     """Create a new WebRTC session."""
@@ -67,7 +66,6 @@ async def add_ice_candidate(
 @router.delete("/sessions/{session_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def close_session(
     session_id: str,
-    token: str = Depends(verify_internal_token),
     streamer: WebRTCStreamer = Depends(get_webrtc_streamer),
 ):
     """Close WebRTC session."""
@@ -77,7 +75,6 @@ async def close_session(
 
 @router.get("/sessions")
 async def list_sessions(
-    token: str = Depends(verify_internal_token),
     streamer: WebRTCStreamer = Depends(get_webrtc_streamer),
 ):
     """List active WebRTC sessions."""
