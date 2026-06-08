@@ -24,8 +24,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         zstd \
     && rm -rf /var/lib/apt/lists/*
 
-# Install Ollama
-RUN curl -fsSL https://ollama.com/install.sh | sh
+# Install Ollama (pinned to v0.17.7 — v0.30.0+ has CUDA PDL bug on sm_70/7.5 GPUs)
+RUN curl -fsSL https://ollama.com/install.sh | OLLAMA_VERSION=0.17.7 sh
 
 WORKDIR /app
 
