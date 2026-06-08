@@ -5,8 +5,6 @@ import { useChatStore } from "@/lib/store/chat";
 import { useSettingsStore } from "@/lib/store/settings";
 import type { ChatChunk } from "@/lib/types/chat";
 
-const WS_BASE = process.env.NEXT_PUBLIC_WS_URL || (typeof window !== "undefined" ? `ws://${window.location.host}` : "ws://localhost:8000");
-
 export function useChat() {
   const {
     currentSessionId,
@@ -26,6 +24,15 @@ export function useChat() {
   const [connected, setConnected] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const wsBaseRef = useRef<string>("");
+
+  // Compute WS URL on client side only
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      wsBaseRef.current = process.env.NEXT_PUBLIC_WS_URL || `ws://${window.location.host}`;
+    }
+  }, []);
+
   // Ensure session
   useEffect(() => {
     if (!currentSessionId) {
@@ -37,7 +44,7 @@ export function useChat() {
     if (wsRef.current?.readyState === WebSocket.OPEN) return;
     if (wsRef.current) wsRef.current.close();
 
-    const ws = new WebSocket(`${WS_BASE}/api/v1/chat/chat/ws`);
+    const ws = new WebSocket(`${wsBaseRef.current}/api/v1/chat/chat/ws`);
 
     ws.onopen = () => {
       setConnected(true);
