@@ -353,7 +353,7 @@ async def chat_websocket(
                 update(Session)
                 .where(Session.id == session_uuid)
                 .values(
-                    status=SessionStatus.COMPLETED,
+                    status=SessionStatus.TERMINATED,
                     ended_at=datetime.now(timezone.utc),
                 )
             )
