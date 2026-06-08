@@ -37,7 +37,7 @@ export function useChat() {
     if (wsRef.current?.readyState === WebSocket.OPEN) return;
     if (wsRef.current) wsRef.current.close();
 
-    const ws = new WebSocket(`${WS_BASE}/api/v1/chat/ws`);
+    const ws = new WebSocket(`${WS_BASE}/api/v1/chat/chat/ws`);
 
     ws.onopen = () => {
       setConnected(true);
