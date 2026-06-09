@@ -88,6 +88,8 @@ class A2AServer:
             try:
                 if rpc.method == "tasks/send":
                     return await self._handle_send(rpc)
+                elif rpc.method == "tasks/sendSubscribe":
+                    return await self._handle_send_subscribe(request, rpc)
                 elif rpc.method == "tasks/get":
                     return await self._handle_get(rpc)
                 elif rpc.method == "tasks/cancel":
@@ -185,6 +187,61 @@ class A2AServer:
             rpc.id,
             self._serialize_task(task),
         ).model_dump()
+
+
+    async def _handle_send_subscribe(self, request: Request, rpc: JSONRPCRequest):
+        """Handle tasks/sendSubscribe — execute task and return SSE stream."""
+        params = rpc.params or {}
+        message_data = params.get("message", {})
+        session_id = params.get("sessionId")
+        task_id = params.get("id")
+
+        try:
+            message = A2AMessage(**message_data)
+        except Exception as e:
+            return JSONRPCResponse.failure(
+                rpc.id,
+                JSONRPCErrorCode.INVALID_PARAMS,
+                f"Invalid message: {e}",
+            ).model_dump()
+
+        context = AgentContext(session_id=session_id or uuid.uuid4().hex)
+
+        async def executor(task: Task) -> A2AMessage:
+            response = await self.agent.run(message, context)
+            return response
+
+        task = await self.task_manager.send_task(
+            message=message,
+            session_id=context.session_id,
+            task_id=task_id,
+            executor=executor,
+        )
+
+        async def event_stream():
+            q = self.task_manager.subscribe(task.id)
+            try:
+                last_state = None
+                while True:
+                    try:
+                        t: Task = await asyncio.wait_for(q.get(), timeout=30.0)
+                        if t.status.state != last_state:
+                            payload = self._serialize_task(t)
+                            yield f"event: status\ndata: {json.dumps(payload, ensure_ascii=False)}\n\n"
+                            last_state = t.status.state
+                        if t.is_terminal():
+                            yield f"event: done\ndata: {json.dumps({'task_id': task.id})}\n\n"
+                            break
+                    except asyncio.TimeoutError:
+                        yield ": ping\n\n"
+            finally:
+                self.task_manager.unsubscribe(task.id, q)
+
+        return StreamingResponse(
+            event_stream(),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        )
 
     async def _handle_get(self, rpc: JSONRPCRequest) -> Dict[str, Any]:
         params = rpc.params or {}
