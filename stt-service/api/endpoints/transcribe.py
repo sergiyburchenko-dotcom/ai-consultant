@@ -37,13 +37,12 @@ async def health():
     cuda_device_count = 0
     if cuda_available:
         try:
-            import torch
-            cuda_available = torch.cuda.is_available()
-            cuda_device_count = torch.cuda.device_count() if cuda_available else 0
-            cuda_device_name = (
-                torch.cuda.get_device_name(0) if cuda_available and cuda_device_count > 0 else None
-            )
-        except ImportError:
+            import ctranslate2
+            compute_types = ctranslate2.get_supported_compute_types("cuda")
+            cuda_available = len(compute_types) > 0
+            cuda_device_count = 1 if cuda_available else 0
+            cuda_device_name = "NVIDIA GPU (ctranslate2)" if cuda_available else None
+        except Exception:
             cuda_available = False
 
     return {
