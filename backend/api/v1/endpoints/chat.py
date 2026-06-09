@@ -204,7 +204,8 @@ async def chat(
             if a.get("type") == "text":
                 response_text += a.get("content", "")
         status = rpc_result.get("status", {})
-        agent_type_str = status.get("message", {}).get("metadata", {}).get("agent_type", "general") if status.get("message") else "general"
+        msg_metadata = status.get("message", {}).get("metadata", {}) if status.get("message") else {}
+        agent_type_str = msg_metadata.get("agent", msg_metadata.get("agent_type", "general"))
         sources = rpc_result.get("metadata", {}).get("sources", [])
 
         # Convert agent type
@@ -424,13 +425,13 @@ async def _process_ws_message(
                         "content": chunk_text,
                     })
                 elif event_type == "agent_type":
-                    agent_type_str = event.get("data", {}).get("agentType", "general")
+                    agent_type_str = event.get("data", {}).get("agent", event.get("data", {}).get("agentType", "general"))
                 elif event_type == "sources":
                     sources = event.get("data", {}).get("sources", [])
                 elif event_type == "final":
                     full_response = event.get("data", {}).get("response", full_response)
                     sources = event.get("data", {}).get("sources", sources)
-                    agent_type_str = event.get("data", {}).get("agentType", agent_type_str)
+                    agent_type_str = event.get("data", {}).get("agent", event.get("data", {}).get("agentType", agent_type_str))
         else:
             result = await orchestrator_client.send_task(
                 message=message,
@@ -444,7 +445,8 @@ async def _process_ws_message(
             for a in artifacts:
                 if a.get("type") == "text":
                     full_response += a.get("content", "")
-            agent_type_str = "general"
+            msg_metadata = rpc_result.get("status", {}).get("message", {}).get("metadata", {}) if rpc_result.get("status", {}).get("message") else {}
+            agent_type_str = msg_metadata.get("agent", "general")
             sources = rpc_result.get("metadata", {}).get("sources", [])
 
             await websocket.send_json({
