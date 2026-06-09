@@ -97,7 +97,7 @@ async def animate_from_audio_base64(
     try:
         audio_bytes = base64.b64decode(request.audio_base64)
         audio_array, sample_rate = await _decode_audio_bytes(
-            audio_bytes, request.audio_format or "audio.wav"
+            audio_bytes, "audio.wav"
         )
     except Exception as e:
         raise HTTPException(400, f"Invalid base64 audio: {str(e)}")

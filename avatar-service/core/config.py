@@ -38,8 +38,8 @@ class Settings(BaseSettings):
     CORS_ORIGINS: List[str] = ["*"]
 
     # LivePortrait
-    LIVEPORTRAIT_REPO: str = "https://github.com/Winfredy/SadTalker.git"
-    LIVEPORTRAIT_MODEL_DIR: str = "./models/liveportrait"
+    LIVEPORTRAIT_REPO: str = "https://github.com/KwaiVGI/LivePortrait.git"
+    LIVEPORTRAIT_MODEL_DIR: str = "/app/models/liveportrait"
     LIVEPORTRAIT_USE_HALF_PRECISION: bool = True  # FP16
     LIVEPORTRAIT_USE_MIXED_PRECISION: bool = True
 
