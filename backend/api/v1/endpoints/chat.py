@@ -416,22 +416,39 @@ async def _process_ws_message(
                 conversation_id=str(conv_id),
                 language=language,
             ):
-                event_type = event.get("type")
+                event_type = event.get("event", event.get("type", ""))
+                data = event.get("data", event)
                 if event_type == "content":
-                    chunk_text = event.get("data", {}).get("text", "")
+                    chunk_text = data.get("text", "")
                     full_response += chunk_text
                     await websocket.send_json({
                         "type": "content",
                         "content": chunk_text,
                     })
                 elif event_type == "agent_type":
-                    agent_type_str = event.get("data", {}).get("agent", event.get("data", {}).get("agentType", "general"))
+                    agent_type_str = data.get("agent", data.get("agentType", "general"))
                 elif event_type == "sources":
-                    sources = event.get("data", {}).get("sources", [])
+                    sources = data.get("sources", [])
                 elif event_type == "final":
-                    full_response = event.get("data", {}).get("response", full_response)
-                    sources = event.get("data", {}).get("sources", sources)
-                    agent_type_str = event.get("data", {}).get("agent", event.get("data", {}).get("agentType", agent_type_str))
+                    full_response = data.get("response", full_response)
+                    sources = data.get("sources", sources)
+                    agent_type_str = data.get("agent", data.get("agentType", agent_type_str))
+                elif event_type == "status":
+                    # SSE status event from orchestrator — extract content on completion
+                    status_state = data.get("status", {}).get("state", "")
+                    if status_state == "completed":
+                        artifacts = data.get("artifacts", [])
+                        for a in artifacts:
+                            if a.get("type") == "text" and a.get("content"):
+                                full_response = a["content"]
+                        msg_metadata = data.get("status", {}).get("message", {}).get("metadata", {}) if data.get("status", {}).get("message") else {}
+                        agent_type_str = msg_metadata.get("agent", agent_type_str)
+                        await websocket.send_json({
+                            "type": "content",
+                            "content": full_response,
+                        })
+                elif event_type == "done":
+                    pass  # Final event, will fall through to end
         else:
             result = await orchestrator_client.send_task(
                 message=message,
