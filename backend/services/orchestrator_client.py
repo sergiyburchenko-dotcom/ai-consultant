@@ -110,11 +110,18 @@ class OrchestratorClient(BaseHTTPClient):
                 timeout=None,
             ) as response:
                 response.raise_for_status()
+                current_event = ""
                 async for line in response.aiter_lines():
-                    if line.startswith("data: "):
+                    if line.startswith("event: "):
+                        current_event = line[7:].strip()
+                    elif line.startswith("data: "):
                         data = line[6:]
                         try:
-                            yield json.loads(data)
+                            parsed = json.loads(data)
+                            if current_event:
+                                parsed["event"] = current_event
+                            yield parsed
+                            current_event = ""
                         except json.JSONDecodeError:
                             continue
         except Exception as e:
