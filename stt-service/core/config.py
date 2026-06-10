@@ -60,9 +60,9 @@ class Settings(BaseSettings):
     MAX_FILE_SIZE_MB: int = 100
 
     # Models cache
-    MODELS_CACHE_DIR: str = "/root/.cache/huggingface"
-    HF_HOME: str = "/root/.cache/huggingface"
-    HF_HUB_CACHE: str = "/root/.cache/huggingface/hub"
+    MODELS_CACHE_DIR: str = "/app/.cache/huggingface"
+    HF_HOME: str = "/app/.cache/huggingface"
+    HF_HUB_CACHE: str = "/app/.cache/huggingface/hub"
 
     # Limits
     MAX_CONCURRENT_TRANSCRIPTIONS: int = 4

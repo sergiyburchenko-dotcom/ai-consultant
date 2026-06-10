@@ -17,7 +17,7 @@ export const sttApi = {
   // Transcribe audio file
   transcribe: async (audioBlob: Blob, language: string = "uk"): Promise<STTResult> => {
     const formData = new FormData();
-    formData.append("audio", audioBlob, "audio.webm");
+    formData.append("audio_file", audioBlob, "audio.wav");
     formData.append("language", language);
     return sttClient.upload<STTResult>("/v1/transcribe", formData);
   },

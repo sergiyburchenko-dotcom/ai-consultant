@@ -452,13 +452,11 @@ services:
       context: ./stt-service
       dockerfile: Dockerfile
     container_name: ai-consultant-stt
-    runtime: nvidia
     env_file: .env
     environment:
-      - NVIDIA_VISIBLE_DEVICES=all
       - WHISPER_MODEL=${WHISPER_MODEL:-large-v3}
-      - DEVICE=cuda
-      - COMPUTE_TYPE=float16
+      - WHISPER_DEVICE=cpu
+      - WHISPER_COMPUTE_TYPE=int8
       - LANGUAGE=uk
     volumes:
       - whisper-data:/app/models
@@ -471,17 +469,12 @@ services:
       interval: 30s
       timeout: 10s
       retries: 3
-      start_period: 60s
+      start_period: 120s
     restart: unless-stopped
     deploy:
       resources:
-        reservations:
-          devices:
-            - driver: nvidia
-              count: 1
-              capabilities: [gpu]
         limits:
-          memory: 6G
+          memory: 4G
 
   # ========================================
   # TTS Service (Silero)

@@ -8,6 +8,9 @@ ENV PYTHONUNBUFFERED=1
 ENV PYTHONHASHSEED=random
 ENV PIP_NO_CACHE_DIR=1
 ENV PIP_DISABLE_PIP_VERSION_CHECK=1
+ENV TRANSFORMERS_CACHE=/app/.cache/huggingface
+ENV HF_HOME=/app/.cache/huggingface
+ENV XDG_CACHE_HOME=/app/.cache
 
 # System dependencies (pinned to Ubuntu 22.04 jammy)
 # hadolint ignore=DL3008 - apt version pinning removed (was unbuildable)
@@ -47,12 +50,13 @@ RUN pip3 install --no-cache-dir --no-build-isolation -r requirements.txt
 # Copy code
 COPY . .
 
-# Pre-download model (optional - large!)
+# Pre-download model as root (before switching to non-root user)
+RUN mkdir -p /app/.cache/huggingface /app/.cache/torch
 ARG WHISPER_MODEL=large-v3
 ENV WHISPER_MODEL=${WHISPER_MODEL}
 ARG PRELOAD_MODEL=false
 RUN if [ "$PRELOAD_MODEL" = "true" ]; then \
-    python3 -c "from faster_whisper import WhisperModel; print('Downloading ${WHISPER_MODEL}...'); WhisperModel('${WHISPER_MODEL}', device='cpu', compute_type='int8', download_root='/root/.cache/huggingface')" || true; \
+    python3 -c "from faster_whisper import WhisperModel; print('Downloading ${WHISPER_MODEL}...'); WhisperModel('${WHISPER_MODEL}', device='cpu', compute_type='int8', download_root='/app/.cache/huggingface')" || true; \
     fi
 
 # Non-root user
