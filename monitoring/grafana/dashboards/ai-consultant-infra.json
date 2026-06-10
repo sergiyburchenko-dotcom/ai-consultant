@@ -7,12 +7,12 @@
   "links": [],
   "panels": [
     {
-      "title": "Service Health",
+      "title": "Service Health (Prometheus Targets)",
       "type": "stat",
       "gridPos": { "h": 4, "w": 24, "x": 0, "y": 0 },
       "targets": [
         {
-          "expr": "up{job=~\"backend|llm-service|stt-service|tts-service|avatar-service|orchestrator\"}",
+          "expr": "up",
           "legendFormat": "{{job}}",
           "refId": "A"
         }
@@ -27,125 +27,107 @@
       }
     },
     {
-      "title": "CPU Usage",
-      "type": "timeseries",
-      "gridPos": { "h": 8, "w": 8, "x": 0, "y": 4 },
+      "title": "Avatar Service Health",
+      "type": "stat",
+      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 4 },
       "targets": [
         {
-          "expr": "100 - (avg by(instance) (rate(node_cpu_seconds_total{mode=\"idle\"}[5m])) * 100)",
-          "legendFormat": "CPU %",
+          "expr": "up{job=\"avatar-service\"}",
+          "legendFormat": "Avatar",
           "refId": "A"
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "percent",
-          "min": 0,
-          "max": 100,
-          "thresholds": { "steps": [{ "color": "green", "value": null }, { "color": "yellow", "value": 70 }, { "color": "red", "value": 85 }] }
+          "mappings": [
+            { "options": { "0": { "text": "DOWN", "color": "red" }, "1": { "text": "UP", "color": "green" } }, "type": "value" }
+          ],
+          "thresholds": { "steps": [{ "color": "red", "value": null }, { "color": "green", "value": 1 }] }
         }
       }
     },
     {
-      "title": "Memory Usage",
-      "type": "timeseries",
-      "gridPos": { "h": 8, "w": 8, "x": 8, "y": 4 },
+      "title": "Prometheus Health",
+      "type": "stat",
+      "gridPos": { "h": 4, "w": 6, "x": 6, "y": 4 },
       "targets": [
         {
-          "expr": "(1 - (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)) * 100",
-          "legendFormat": "Memory %",
+          "expr": "up{job=\"prometheus\"}",
+          "legendFormat": "Prometheus",
           "refId": "A"
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "percent",
-          "min": 0,
-          "max": 100,
-          "thresholds": { "steps": [{ "color": "green", "value": null }, { "color": "yellow", "value": 70 }, { "color": "red", "value": 90 }] }
+          "mappings": [
+            { "options": { "0": { "text": "DOWN", "color": "red" }, "1": { "text": "UP", "color": "green" } }, "type": "value" }
+          ],
+          "thresholds": { "steps": [{ "color": "red", "value": null }, { "color": "green", "value": 1 }] }
         }
       }
     },
     {
-      "title": "Disk Usage",
-      "type": "timeseries",
-      "gridPos": { "h": 8, "w": 8, "x": 16, "y": 4 },
+      "title": "Active Targets Count",
+      "type": "stat",
+      "gridPos": { "h": 4, "w": 6, "x": 12, "y": 4 },
       "targets": [
         {
-          "expr": "(1 - (node_filesystem_avail_bytes{fstype!=\"tmpfs\"} / node_filesystem_size_bytes)) * 100",
-          "legendFormat": "{{mountpoint}}",
+          "expr": "count(up)",
+          "legendFormat": "Targets",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "title": "Healthy Targets",
+      "type": "stat",
+      "gridPos": { "h": 4, "w": 6, "x": 18, "y": 4 },
+      "targets": [
+        {
+          "expr": "count(up == 1)",
+          "legendFormat": "Healthy",
           "refId": "A"
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "percent",
-          "min": 0,
-          "max": 100,
-          "thresholds": { "steps": [{ "color": "green", "value": null }, { "color": "yellow", "value": 70 }, { "color": "red", "value": 85 }] }
+          "thresholds": { "steps": [{ "color": "red", "value": null }, { "color": "yellow", "value": 5 }, { "color": "green", "value": 10 }] }
         }
       }
     },
     {
-      "title": "GPU Memory",
-      "type": "gauge",
-      "gridPos": { "h": 8, "w": 8, "x": 0, "y": 12 },
+      "title": "Prometheus Scrape Duration",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
       "targets": [
         {
-          "expr": "DCGM_FB_USED / DCGM_FB_TOTAL * 100",
-          "legendFormat": "GPU Memory",
+          "expr": "scrape_duration_seconds",
+          "legendFormat": "{{job}}",
           "refId": "A"
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "percent",
-          "min": 0,
-          "max": 100,
-          "thresholds": { "steps": [{ "color": "green", "value": null }, { "color": "yellow", "value": 70 }, { "color": "red", "value": 90 }] }
+          "unit": "s"
         }
       }
     },
     {
-      "title": "GPU Utilization",
+      "title": "Scrape Samples",
       "type": "timeseries",
-      "gridPos": { "h": 8, "w": 8, "x": 8, "y": 12 },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
       "targets": [
         {
-          "expr": "DCGM_GPU_UTIL",
-          "legendFormat": "GPU Util %",
+          "expr": "scrape_samples_scraped",
+          "legendFormat": "{{job}}",
           "refId": "A"
         }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "percent",
-          "min": 0,
-          "max": 100
-        }
-      }
-    },
-    {
-      "title": "Network In",
-      "type": "timeseries",
-      "gridPos": { "h": 8, "w": 8, "x": 16, "y": 12 },
-      "targets": [
-        {
-          "expr": "rate(node_network_receive_bytes_total{device!~\"lo|veth.*\"}[5m])",
-          "legendFormat": "{{device}}",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "Bps"
-        }
-      }
+      ]
     },
     {
       "title": "Active Alerts",
       "type": "table",
-      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 20 },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 16 },
       "targets": [
         {
           "expr": "ALERTS{alertstate=\"firing\"}",
@@ -157,25 +139,27 @@
       ]
     },
     {
-      "title": "Container Count",
-      "type": "stat",
-      "gridPos": { "h": 4, "w": 6, "x": 12, "y": 20 },
+      "title": "Alert Rules",
+      "type": "table",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 16 },
       "targets": [
         {
-          "expr": "count(container_last_seen{name=~\"ai-consultant-.*\"})",
-          "legendFormat": "Containers",
-          "refId": "A"
+          "expr": "rule_group_rules",
+          "legendFormat": "{{rule_group}}",
+          "refId": "A",
+          "format": "table",
+          "instant": true
         }
       ]
     },
     {
-      "title": "Uptime",
+      "title": "Prometheus Uptime",
       "type": "stat",
-      "gridPos": { "h": 4, "w": 6, "x": 18, "y": 20 },
+      "gridPos": { "h": 4, "w": 12, "x": 0, "y": 24 },
       "targets": [
         {
           "expr": "time() - process_start_time_seconds{job=\"prometheus\"}",
-          "legendFormat": "Prometheus Uptime",
+          "legendFormat": "Uptime",
           "refId": "A"
         }
       ],
@@ -184,16 +168,33 @@
           "unit": "s"
         }
       }
+    },
+    {
+      "title": "Prometheus Storage",
+      "type": "stat",
+      "gridPos": { "h": 4, "w": 12, "x": 12, "y": 24 },
+      "targets": [
+        {
+          "expr": "prometheus_tsdb_storage_blocks_bytes",
+          "legendFormat": "Storage",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes"
+        }
+      }
     }
   ],
   "refresh": "30s",
   "schemaVersion": 38,
-  "tags": ["ai-consultant", "infrastructure"],
+  "tags": ["ai-consultant", "prometheus"],
   "templating": { "list": [] },
   "time": { "from": "now-1h", "to": "now" },
   "timepicker": {},
   "timezone": "browser",
-  "title": "AI Consultant - Infrastructure",
-  "uid": "ai-consultant-infra",
+  "title": "AI Consultant - Prometheus",
+  "uid": "ai-consultant-prometheus",
   "version": 1
 }
