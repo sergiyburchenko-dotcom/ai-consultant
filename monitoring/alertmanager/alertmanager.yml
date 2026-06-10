@@ -18,7 +18,7 @@ receivers:
   - name: 'telegram'
     telegram_configs:
       - bot_token: '8990829289:AAG_N_FbY_1I1j0ym14ScIJyNHzSy9g8hcY'
-        chat_id: 965058269
+        chat_id: 909648050
         parse_mode: 'HTML'
         message: |
           {{ if eq .Status "resolved" }}
