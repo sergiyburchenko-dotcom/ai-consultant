@@ -11,32 +11,40 @@ export function useAutoTts() {
   const ttsVoice = useSettingsStore((s) => s.ttsVoice);
   const ttsSpeed = useSettingsStore((s) => s.ttsSpeed);
   const isStreaming = useChatStore((s) => s.isStreaming);
-  const streamingMessageId = useChatStore((s) => s.streamingMessageId);
 
   const [audioBlob, setAudioBlob] = useState<Blob | undefined>(undefined);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [isSynthesizing, setIsSynthesizing] = useState(false);
 
   const wasStreamingRef = useRef(false);
-  const lastMessageIdRef = useRef<string | null>(null);
+  const lastStreamingMsgIdRef = useRef<string | null>(null);
 
-  const { play, stop: stopPlayback, isPlaying } = useAudioPlayback({
+  const { play, stop: stopPlayback } = useAudioPlayback({
     onStart: () => setIsSpeaking(true),
     onEnd: () => setIsSpeaking(false),
     onError: () => setIsSpeaking(false),
   });
 
+  // Track streamingMessageId before it gets cleared
+  useEffect(() => {
+    const msgId = useChatStore.getState().streamingMessageId;
+    if (isStreaming && msgId) {
+      lastStreamingMsgIdRef.current = msgId;
+    }
+  }, [isStreaming]);
+
   // Detect when streaming ends
   useEffect(() => {
-    if (wasStreamingRef.current && !isStreaming && streamingMessageId) {
+    if (wasStreamingRef.current && !isStreaming) {
+      const msgId = lastStreamingMsgIdRef.current;
+      if (!msgId) return;
+
       const state = useChatStore.getState();
       const session = state.getCurrentSession();
       if (!session) return;
 
-      const msg = session.messages.find((m) => m.id === streamingMessageId);
+      const msg = session.messages.find((m) => m.id === msgId);
       if (msg && msg.content && msg.role === "assistant") {
-        lastMessageIdRef.current = streamingMessageId;
-
         if (ttsEnabled) {
           setIsSynthesizing(true);
           ttsApi
@@ -58,9 +66,10 @@ export function useAutoTts() {
             });
         }
       }
+      lastStreamingMsgIdRef.current = null;
     }
     wasStreamingRef.current = isStreaming;
-  }, [isStreaming, streamingMessageId, ttsEnabled, ttsVoice, ttsSpeed, play]);
+  }, [isStreaming, ttsEnabled, ttsVoice, ttsSpeed, play]);
 
   const stop = () => {
     stopPlayback();
@@ -73,6 +82,5 @@ export function useAutoTts() {
     isSpeaking,
     isSynthesizing,
     stop,
-    isPlaying,
   };
 }

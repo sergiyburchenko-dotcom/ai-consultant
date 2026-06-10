@@ -130,6 +130,10 @@ class SileroTTS:
 
         # Defaults
         speaker = speaker or settings.DEFAULT_SPEAKER
+        # Silero v4_ua only supports mykyta and random
+        valid_speakers = {"mykyta", "random"}
+        if speaker not in valid_speakers:
+            speaker = "mykyta"
         speed = speed if speed is not None else settings.DEFAULT_SPEED
         speed = max(settings.MIN_SPEED, min(settings.MAX_SPEED, speed))
         sample_rate = sample_rate or settings.DEFAULT_SAMPLE_RATE
