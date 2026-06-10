@@ -52,14 +52,13 @@ export class ApiClient {
     return url.toString();
   }
 
-  async request<T = unknown>(path: string, options: RequestOptions = {}): Promise<T> {
+  async request<T = unknown>(path: string, options: RequestOptions = {}, isUpload = false): Promise<T> {
     const { timeout = DEFAULT_TIMEOUT, params, baseUrl: _, ...fetchOptions } = options;
 
     const url = this.buildUrl(path, params);
-    const headers: Record<string, string> = {
-      ...this.defaultHeaders,
-      ...(fetchOptions.headers as Record<string, string> | undefined),
-    };
+    const headers: Record<string, string> = isUpload
+      ? { Accept: "application/json", ...(fetchOptions.headers as Record<string, string> | undefined) }
+      : { ...this.defaultHeaders, ...(fetchOptions.headers as Record<string, string> | undefined) };
     if (this.token) headers["Authorization"] = `Bearer ${this.token}`;
 
     const controller = new AbortController();
@@ -125,7 +124,7 @@ export class ApiClient {
     return this.request<T>(path, { method: "DELETE" });
   }
   upload<T = unknown>(path: string, formData: FormData) {
-    return this.request<T>(path, { method: "POST", body: formData, headers: {} });
+    return this.request<T>(path, { method: "POST", body: formData, headers: {} as Record<string, string> }, true);
   }
 }
 
