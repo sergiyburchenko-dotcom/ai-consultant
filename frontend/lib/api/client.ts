@@ -137,10 +137,10 @@ export const avatarClient = new ApiClient(
   process.env.NEXT_PUBLIC_AVATAR_SERVICE_URL || "/avatar",
 );
 export const sttClient = new ApiClient(
-  process.env.NEXT_PUBLIC_STT_SERVICE_URL || "",
+  process.env.NEXT_PUBLIC_STT_SERVICE_URL || "/stt",
 );
 export const ttsClient = new ApiClient(
-  process.env.NEXT_PUBLIC_TTS_SERVICE_URL || "",
+  process.env.NEXT_PUBLIC_TTS_SERVICE_URL || "/tts",
 );
 export const llmClient = new ApiClient(
   process.env.NEXT_PUBLIC_LLM_SERVICE_URL || "",

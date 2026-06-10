@@ -11,7 +11,7 @@ export interface TTSOptions {
 export const ttsApi = {
   // Synthesize → returns audio blob
   synthesize: async (opts: TTSOptions): Promise<Blob> => {
-    return ttsClient.post<Blob>("/synthesize", opts, {
+    return ttsClient.post<Blob>("/v1/tts", opts, {
       headers: { "Content-Type": "application/json", Accept: "audio/*" },
     });
   },
@@ -24,9 +24,9 @@ export const ttsApi = {
     if (opts.speed) params.set("speed", String(opts.speed));
     if (opts.format) params.set("format", opts.format);
     const base = ttsClient.getBaseUrl();
-    return `${base}/synthesize?${params.toString()}`;
+    return `${base}/v1/tts?${params.toString()}`;
   },
 
   // List voices
-  listVoices: () => ttsClient.get<{ voices: { id: string; name: string; gender: string; language: string }[] }>("/voices"),
+  listVoices: () => ttsClient.get<{ voices: { id: string; name: string; gender: string; language: string }[] }>("/v1/speakers"),
 };
