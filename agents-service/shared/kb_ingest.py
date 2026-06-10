@@ -182,8 +182,14 @@ class KBIngestor:
 
         # Store in ChromaDB
         import httpx
-        url = f"http://{settings.CHROMA_HOST}:{settings.CHROMA_PORT}/api/v1/collections/{collection}/add"
         async with httpx.AsyncClient(timeout=60.0) as client:
+            # Resolve collection name to UUID (ChromaDB 0.4.x requires UUID in URL)
+            coll_url = f"http://{settings.CHROMA_HOST}:{settings.CHROMA_PORT}/api/v1/collections/{collection}"
+            coll_resp = await client.get(coll_url)
+            coll_resp.raise_for_status()
+            collection_id = coll_resp.json()["id"]
+
+            url = f"http://{settings.CHROMA_HOST}:{settings.CHROMA_PORT}/api/v1/collections/{collection_id}/add"
             r = await client.post(url, json={
                 "ids": chunk_ids,
                 "documents": chunks,
