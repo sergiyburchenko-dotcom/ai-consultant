@@ -54,7 +54,7 @@ export function ChatInput({ onSend, onStop, disabled, className }: ChatInputProp
 
   const handleVoiceTranscript = (transcript: string) => {
     if (transcript.trim()) {
-      setText((prev) => (prev ? prev + " " + transcript : transcript));
+      onSend(transcript.trim());
     }
   };
 

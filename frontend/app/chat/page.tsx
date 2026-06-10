@@ -5,14 +5,14 @@ import { Header } from "@/components/layout/Header";
 import { ChatContainer } from "@/components/chat/ChatContainer";
 import { AvatarPlayer } from "@/components/avatar/AvatarPlayer";
 import { useSettingsStore } from "@/lib/store/settings";
-import { useChatStore } from "@/lib/store/chat";
+import { useAutoTts } from "@/hooks/useAutoTts";
 import { cn } from "@/lib/utils";
 import { MessageSquare, X } from "lucide-react";
 
 export default function ChatPage() {
   const avatarEnabled = useSettingsStore((s) => s.avatarEnabled);
   const [showAvatar, setShowAvatar] = useState(avatarEnabled);
-  const isStreaming = useChatStore((s) => s.isStreaming);
+  const { audioBlob, isSpeaking } = useAutoTts();
 
   return (
     <div className="flex h-screen flex-col">
@@ -32,7 +32,7 @@ export default function ChatPage() {
               "w-[480px] flex-shrink-0",
             )}
           >
-            <AvatarPlayer isSpeaking={isStreaming} />
+            <AvatarPlayer audioBlob={audioBlob} isSpeaking={isSpeaking} />
           </div>
         )}
 
@@ -47,7 +47,7 @@ export default function ChatPage() {
 
         {showAvatar && (
           <div className="fixed inset-0 z-40 bg-black lg:hidden">
-            <AvatarPlayer isSpeaking={isStreaming} />
+            <AvatarPlayer audioBlob={audioBlob} isSpeaking={isSpeaking} />
           </div>
         )}
       </div>
