@@ -93,8 +93,9 @@ export function useChat() {
 
       switch (chunk.type) {
         case "content": {
-          if (chunk.delta && streamingMessageId) {
-            appendToMessage(sessionId, streamingMessageId, chunk.delta);
+          const text = chunk.delta || (chunk as any).content || "";
+          if (text && streamingMessageId) {
+            appendToMessage(sessionId, streamingMessageId, text);
           }
           break;
         }
@@ -114,15 +115,18 @@ export function useChat() {
           }
           break;
         }
-        case "avatar": {
-          if (streamingMessageId && chunk.avatar_video_url) {
+        case "avatar":
+        case "video": {
+          const videoUrl = chunk.avatar_video_url || (chunk as any).video_url;
+          if (videoUrl && streamingMessageId) {
             updateMessage(sessionId, streamingMessageId, {
-              metadata: { avatar_video_url: chunk.avatar_video_url },
+              metadata: { avatar_video_url: videoUrl },
             });
           }
           break;
         }
-        case "done": {
+        case "done":
+        case "end": {
           setStreaming(false);
           break;
         }

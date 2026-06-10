@@ -502,11 +502,10 @@ async def _process_ws_message(
     # TTS
     audio_url = None
     try:
-        tts_result = await tts_client.synthesize_to_url(
+        audio_bytes = await tts_client.synthesize(
             text=full_response,
-            language=language,
         )
-        audio_url = tts_result.get("audio_url")
+        audio_url = None  # No file server; frontend will synthesize via REST
         await websocket.send_json({
             "type": "audio",
             "audio_url": audio_url,
