@@ -117,6 +117,9 @@ async def synthesize_json(request: SynthesisRequest):
                 model_version=settings.TTS_MODEL_VERSION,
             )
 
+        # Determine format
+        fmt = request.format or request.output_format or "wav"
+
         # Synthesize
         result = await tts_engine.synthesize(
             text=request.text,
@@ -128,15 +131,15 @@ async def synthesize_json(request: SynthesisRequest):
         )
 
         # Convert to requested format
-        if request.format == "wav":
+        if fmt == "wav":
             audio_data = AudioHandler.numpy_to_wav_bytes(
                 result["audio"], result["sample_rate"]
             )
-        elif request.format == "mp3":
+        elif fmt == "mp3":
             audio_data = AudioHandler.numpy_to_mp3_bytes(
                 result["audio"], result["sample_rate"]
             )
-        elif request.format == "opus":
+        elif fmt == "opus":
             audio_data = AudioHandler.numpy_to_opus_bytes(
                 result["audio"], result["sample_rate"]
             )
@@ -164,7 +167,7 @@ async def synthesize_json(request: SynthesisRequest):
             text_length=result["text_length"],
             processing_time=result["processing_time"],
             speaker=result["speaker"],
-            format=request.format,
+            format=fmt,
             model_version=settings.TTS_MODEL_VERSION,
         )
 

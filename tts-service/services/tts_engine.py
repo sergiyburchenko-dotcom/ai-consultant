@@ -66,11 +66,15 @@ class SileroTTS:
 
             # Load model via torch.hub
             # Silero models are loaded from official repo
+            # Note: Silero uses "ua" for Ukrainian, not "uk"
+            # Speaker names: v4_ua for v4_uk model, v3_ua for v3_uk
+            lang = "ua" if "uk" in settings.TTS_MODEL_VERSION else "multilingual"
+            speaker = "v4_ua" if "uk" in settings.TTS_MODEL_VERSION else "v3_en"
             self.model, sample_rate = torch.hub.load(
                 repo_or_dir="snakers4/silero-models",
                 model="silero_tts",
-                language="uk" if "uk" in settings.TTS_MODEL_VERSION else "multilingual",
-                speaker="v4_uk" if "uk" in settings.TTS_MODEL_VERSION else "v3_en",
+                language=lang,
+                speaker=speaker,
                 trust_repo=True,
             )
 

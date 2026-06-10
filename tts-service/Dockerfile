@@ -8,7 +8,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONHASHSEED=random \
     PIP_NO_CACHE_DIR=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1 \
-    TORCH_HOME=/root/.cache/torch
+    TORCH_HOME=/app/.cache/torch \
+    HF_HOME=/app/.cache/huggingface
 
 # System dependencies (pinned to Debian bookworm stable)
 # hadolint ignore=DL3008 - apt version pinning removed (was unbuildable)
@@ -44,11 +45,9 @@ RUN pip install --no-cache-dir --no-build-isolation -r requirements.txt
 # Copy code
 COPY . .
 
-# Pre-download Silero model (optional, ~100MB)
-ARG PRELOAD_MODEL=false
-RUN if [ "$PRELOAD_MODEL" = "true" ]; then \
-    python3 -c "import torch; torch.hub.load(repo_or_dir='snakers4/silero-models', model='silero_tts', language='uk', speaker='v4_uk', trust_repo=True)" || true; \
-    fi
+# Pre-download Silero model (~100MB) as root
+RUN mkdir -p /app/.cache/torch/hub && \
+    python3 -c "import torch; torch.hub.load(repo_or_dir='snakers4/silero-models', model='silero_tts', language='uk', speaker='v4_uk', trust_repo=True)" || true
 
 # Non-root user
 RUN useradd --create-home --shell /bin/bash appuser && \

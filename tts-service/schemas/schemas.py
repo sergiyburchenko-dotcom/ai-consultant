@@ -17,7 +17,10 @@ class SynthesisRequest(BaseSchema):
     pitch: float = Field(default=1.0, ge=0.5, le=2.0)
     emotion: Optional[str] = None
     output_format: str = Field(default="wav", pattern="^(wav|mp3|opus|ogg|pcm)$")
+    format: Optional[str] = Field(default=None, pattern="^(wav|mp3|opus|pcm)$")
     stream: bool = False
+    put_accent: bool = True
+    put_yo: bool = True
 
 
 class SynthesisResult(BaseSchema):
@@ -25,10 +28,11 @@ class SynthesisResult(BaseSchema):
     sample_rate: int
     duration: float
     speaker: str
-    language: str
-    format: str
+    text_length: int
     processing_time: float
+    format: str = "wav"
     audio_url: Optional[str] = None
+    model_version: Optional[str] = None
 
 
 class SpeakerInfo(BaseSchema):
