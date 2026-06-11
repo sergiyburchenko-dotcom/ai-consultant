@@ -1,153 +1,198 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import { avatarApi } from "@/lib/api/avatar";
+import { useCallback, useRef, useState, useEffect } from "react";
 
-export type RTCConnectionState =
-  | "new"
-  | "connecting"
-  | "connected"
-  | "disconnected"
-  | "failed"
-  | "closed";
-
-interface UseWebRTCOptions {
-  avatarId: string;
-  enabled?: boolean;
-  onFrame?: (frame: ArrayBuffer | string) => void;
-  onError?: (error: Error) => void;
+interface UseWebRtcOptions {
+  iceServers?: RTCIceServer[];
+  onRemoteStream?: (stream: MediaStream) => void;
+  onConnectionStateChange?: (state: RTCPeerConnectionState) => void;
 }
 
-const DEFAULT_ICE_SERVERS: RTCIceServer[] = [
-  { urls: "stun:stun.l.google.com:19302" },
-  { urls: "stun:stun1.l.google.com:19302" },
-];
+interface WebRtcSession {
+  sessionId: string;
+  peerConnection: RTCPeerConnection;
+}
 
-export function useWebRTC(options: UseWebRTCOptions) {
-  const { avatarId, enabled = true, onFrame, onError } = options;
-
-  const [state, setState] = useState<RTCConnectionState>("new");
+export function useWebRtc(options: UseWebRtcOptions = {}) {
   const [sessionId, setSessionId] = useState<string | null>(null);
+  const [connectionState, setConnectionState] = useState<RTCPeerConnectionState>("new");
+  const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const pcRef = useRef<RTCPeerConnection | null>(null);
-  const wsRef = useRef<WebSocket | null>(null);
-  const videoRef = useRef<HTMLVideoElement | null>(null);
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const sessionRef = useRef<string | null>(null);
 
-  const createSession = useCallback(async () => {
+  const getBaseUrl = () => {
+    if (typeof window === "undefined") return "";
+    return "/avatar";
+  };
+
+  const getIceServers = useCallback((): RTCIceServer[] => {
+    return options.iceServers || [
+      { urls: "stun:stun.l.google.com:19302" },
+    ];
+  }, [options.iceServers]);
+
+  const connect = useCallback(async (avatarId?: string) => {
     try {
-      const session = await avatarApi.createSession(avatarId);
-      return session;
-    } catch (e) {
-      throw e;
-    }
-  }, [avatarId]);
-
-  const connect = useCallback(async () => {
-    if (!enabled) return;
-    if (pcRef.current) return;
-
-    try {
-      setState("connecting");
       setError(null);
 
-      // 1. Create A2A session
-      const session = await createSession();
-      setSessionId(session.session_id);
-
-      // 2. Create peer connection
-      const iceServers = session.ice_servers?.length ? session.ice_servers : DEFAULT_ICE_SERVERS;
-      const pc = new RTCPeerConnection({ iceServers });
-      pcRef.current = pc;
-
-      pc.onconnectionstatechange = () => {
-        setState(pc.connectionState as RTCConnectionState);
-        if (pc.connectionState === "failed") {
-          setError("Connection failed");
-          onError?.(new Error("WebRTC connection failed"));
-        }
-      };
-
-      pc.onicecandidate = (event) => {
-        if (event.candidate && sessionId) {
-          avatarApi
-            .sendIce(sessionId, event.candidate.toJSON())
-            .catch((e) => console.error("ICE send failed", e));
-        }
-      };
-
-      pc.ontrack = (event) => {
-        if (event.track.kind === "video" && videoRef.current) {
-          videoRef.current.srcObject = event.streams[0];
-        }
-      };
-
-      // 3. Create offer
-      const offer = await pc.createOffer({ offerToReceiveVideo: true, offerToReceiveAudio: true });
-      await pc.setLocalDescription(offer);
-
-      // 4. Send offer via A2A
-      const answer = await avatarApi.sendOffer(session.session_id, {
-        sdp: offer.sdp || "",
-        type: "offer",
+      // 1. Create session on server
+      const baseUrl = getBaseUrl();
+      const params = avatarId ? `?avatar_id=${encodeURIComponent(avatarId)}` : "";
+      const sessionResp = await fetch(`${baseUrl}/api/v1/webrtc/sessions${params}`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Internal-Token": process.env.NEXT_PUBLIC_INTERNAL_TOKEN || "",
+        },
       });
 
-      // 5. Set remote description
-      await pc.setRemoteDescription({ type: "answer", sdp: answer.sdp });
+      if (!sessionResp.ok) {
+        throw new Error(`Failed to create session: ${sessionResp.statusText}`);
+      }
 
-      setState("connected");
+      const sessionData = await sessionResp.json();
+      const sid = sessionData.session_id;
+
+      // 2. Create RTCPeerConnection
+      const pc = new RTCPeerConnection({
+        iceServers: getIceServers(),
+      });
+
+      pcRef.current = pc;
+      sessionRef.current = sid;
+
+      // 3. Handle remote stream
+      pc.ontrack = (event) => {
+        const stream = event.streams[0] || new MediaStream([event.track]);
+        setRemoteStream(stream);
+        options.onRemoteStream?.(stream);
+      };
+
+      // 4. Handle connection state
+      pc.onconnectionstatechange = () => {
+        const state = pc.connectionState;
+        setConnectionState(state);
+        options.onConnectionStateChange?.(state);
+
+        if (state === "failed") {
+          setError("WebRTC connection failed");
+        }
+      };
+
+      pc.oniceconnectionstatechange = () => {
+        // ICE connection state changes
+      };
+
+      // 5. Create offer
+      const offer = await pc.createOffer();
+      await pc.setLocalDescription(offer);
+
+      // 6. Send offer to server
+      const offerResp = await fetch(`${baseUrl}/api/v1/webrtc/sessions/${sid}/offer`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Internal-Token": process.env.NEXT_PUBLIC_INTERNAL_TOKEN || "",
+        },
+        body: JSON.stringify({
+          sdp: pc.localDescription!.sdp,
+          type: pc.localDescription!.type,
+          avatar_id: avatarId,
+        }),
+      });
+
+      if (!offerResp.ok) {
+        throw new Error(`Failed to send offer: ${offerResp.statusText}`);
+      }
+
+      const answerData = await offerResp.json();
+
+      // 7. Set remote description (answer)
+      await pc.setRemoteDescription(
+        new RTCSessionDescription({
+          sdp: answerData.sdp,
+          type: answerData.type as RTCSdpType,
+        })
+      );
+
+      // 8. Handle ICE candidates
+      pc.onicecandidate = async (event) => {
+        if (event.candidate) {
+          try {
+            await fetch(`${baseUrl}/api/v1/webrtc/sessions/${sid}/ice`, {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                "X-Internal-Token": process.env.NEXT_PUBLIC_INTERNAL_TOKEN || "",
+              },
+              body: JSON.stringify({
+                candidate: event.candidate.candidate,
+                sdpMid: event.candidate.sdpMid,
+                sdpMLineIndex: event.candidate.sdpMLineIndex,
+              }),
+            });
+          } catch (e) {
+            // ICE candidate sending is best-effort
+          }
+        }
+      };
+
+      setSessionId(sid);
+      return sid;
+
     } catch (e) {
       const err = e as Error;
+      console.error("[WebRTC] Connect failed:", err);
       setError(err.message);
-      setState("failed");
-      onError?.(err);
+      return null;
     }
-  }, [enabled, createSession, sessionId, onError]);
+  }, [getIceServers, options]);
 
   const disconnect = useCallback(async () => {
+    const baseUrl = getBaseUrl();
+
     if (pcRef.current) {
       pcRef.current.close();
       pcRef.current = null;
     }
-    if (sessionId) {
-      try {
-        await avatarApi.closeSession(sessionId);
-      } catch (e) {
-        console.error("Failed to close session", e);
-      }
-    }
-    if (wsRef.current) {
-      wsRef.current.close();
-      wsRef.current = null;
-    }
-    if (videoRef.current) {
-      videoRef.current.srcObject = null;
-    }
-    setSessionId(null);
-    setState("closed");
-  }, [sessionId]);
 
-  // Auto-connect/disconnect based on enabled
-  useEffect(() => {
-    if (enabled) {
-      void connect();
-    } else {
-      void disconnect();
+    if (sessionRef.current) {
+      try {
+        await fetch(`${baseUrl}/api/v1/webrtc/sessions/${sessionRef.current}`, {
+          method: "DELETE",
+          headers: {
+            "X-Internal-Token": process.env.NEXT_PUBLIC_INTERNAL_TOKEN || "",
+          },
+        });
+      } catch (e) {
+        // Best effort cleanup
+      }
+      sessionRef.current = null;
     }
+
+    setSessionId(null);
+    setConnectionState("closed");
+    setRemoteStream(null);
+  }, []);
+
+  // Cleanup on unmount
+  useEffect(() => {
     return () => {
-      void disconnect();
+      if (pcRef.current) {
+        pcRef.current.close();
+      }
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [enabled, avatarId]);
+  }, []);
 
   return {
-    state,
     sessionId,
+    connectionState,
+    remoteStream,
     error,
     connect,
     disconnect,
-    videoRef,
-    canvasRef,
+    peerConnection: pcRef.current,
   };
 }
