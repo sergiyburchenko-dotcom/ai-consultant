@@ -108,12 +108,7 @@ export function useRealTimeChat(options: UseRealTimeChatOptions = {}) {
 
     switch (chunk.type) {
       case "start": {
-        const msgId = streamingMessageId || currentAssistantIdRef.current;
-        if (msgId && currentSessionId) {
-          updateMessage(currentSessionId, msgId, {
-            metadata: { agent: chunk.agent_type },
-          });
-        }
+        // Agent type is set by the backend
         break;
       }
       case "content": {
