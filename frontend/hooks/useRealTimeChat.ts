@@ -111,7 +111,7 @@ export function useRealTimeChat(options: UseRealTimeChatOptions = {}) {
         const msgId = streamingMessageId || currentAssistantIdRef.current;
         if (msgId && currentSessionId) {
           updateMessage(currentSessionId, msgId, {
-            metadata: { agent_type: chunk.agent_type },
+            metadata: { agent: chunk.agent_type },
           });
         }
         break;
