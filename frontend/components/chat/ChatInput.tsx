@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect, KeyboardEvent } from "react";
-import { Send, Square, Paperclip, Zap } from "lucide-react";
+import { Send, Square, Zap } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { VoiceInput } from "./VoiceInput";
 import { VoiceStreamInput } from "./VoiceStreamInput";
@@ -28,7 +28,6 @@ export function ChatInput({ onSend, onStop, disabled, className }: ChatInputProp
   const [streamingMode, setStreamingMode] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
-  // Auto-resize
   useEffect(() => {
     const ta = textareaRef.current;
     if (!ta) return;
@@ -72,8 +71,8 @@ export function ChatInput({ onSend, onStop, disabled, className }: ChatInputProp
         <VoiceInput onTranscript={handleVoiceTranscript} disabled={disabled || isStreaming} />
       )}
 
-      {streamingMode && (
-        <VoiceStreamInput disabled={disabled} />
+      {voiceInputEnabled && streamingMode && (
+        <VoiceStreamInput onSend={onSend} disabled={disabled || isStreaming} />
       )}
 
       {voiceInputEnabled && (
@@ -86,7 +85,7 @@ export function ChatInput({ onSend, onStop, disabled, className }: ChatInputProp
             "h-8 w-8 shrink-0",
             streamingMode && "text-blue-600 dark:text-blue-400",
           )}
-          title={streamingMode ? "Switch to push-to-talk" : "Switch to streaming mode"}
+          title={streamingMode ? "Перемкнути на натискання" : "Перемкнути на стрімінг"}
         >
           <Zap className="h-4 w-4" />
         </Button>
