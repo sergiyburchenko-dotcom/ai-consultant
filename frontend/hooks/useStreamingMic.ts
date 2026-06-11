@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { floatToPCM16 } from "@/lib/utils/audio";
 
 export type StreamingMicState = "idle" | "connecting" | "listening" | "processing" | "error";
 
@@ -13,7 +12,8 @@ export interface SpeechSegment {
 
 interface UseStreamingMicOptions {
   sampleRate?: number;
-  chunkSize?: number;
+  silenceThreshold?: number;
+  silenceDuration?: number;
   onSpeechSegment?: (segment: SpeechSegment) => void;
   onAudioLevel?: (level: number) => void;
   onError?: (error: Error) => void;
@@ -23,7 +23,8 @@ interface UseStreamingMicOptions {
 export function useStreamingMic(options: UseStreamingMicOptions = {}) {
   const {
     sampleRate = 16000,
-    chunkSize = 4096,
+    silenceThreshold = 0.01,
+    silenceDuration = 2000,
     onSpeechSegment,
     onAudioLevel,
     onError,
@@ -43,22 +44,28 @@ export function useStreamingMic(options: UseStreamingMicOptions = {}) {
   const wsRef = useRef<WebSocket | null>(null);
   const startTimeRef = useRef<number>(0);
   const timerRef = useRef<NodeJS.Timeout | null>(null);
+  const silenceTimerRef = useRef<NodeJS.Timeout | null>(null);
   const isRunningRef = useRef(false);
+  const hasSpeechRef = useRef(false);
   const reconnectTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
-  // Track latest callbacks via refs to avoid stale closures
   const onSpeechSegmentRef = useRef(onSpeechSegment);
   onSpeechSegmentRef.current = onSpeechSegment;
   const onAudioLevelRef = useRef(onAudioLevel);
   onAudioLevelRef.current = onAudioLevel;
   const onErrorRef = useRef(onError);
   onErrorRef.current = onError;
-  const onStateChangeRef = useRef(onStateChange);
-  onStateChangeRef.current = onStateChange;
 
   const updateState = useCallback((newState: StreamingMicState) => {
     setState(newState);
-    onStateChangeRef.current?.(newState);
+    onStateChange?.(newState);
+  }, []);
+
+  const sendTranscribe = useCallback(() => {
+    if (wsRef.current?.readyState === WebSocket.OPEN && hasSpeechRef.current) {
+      wsRef.current.send(JSON.stringify({ type: "transcribe" }));
+      hasSpeechRef.current = false;
+    }
   }, []);
 
   const getSttWsUrl = useCallback(() => {
@@ -70,7 +77,7 @@ export function useStreamingMic(options: UseStreamingMicOptions = {}) {
   const connectWs = useCallback(() => {
     if (wsRef.current?.readyState === WebSocket.OPEN) return;
     if (wsRef.current) {
-      wsRef.current.close();
+      try { wsRef.current.close(); } catch {}
       wsRef.current = null;
     }
 
@@ -81,10 +88,11 @@ export function useStreamingMic(options: UseStreamingMicOptions = {}) {
       return;
     }
 
+    console.log("[StreamingMic] Connecting to", url);
     const ws = new WebSocket(url);
 
     ws.onopen = () => {
-      // Send config
+      console.log("[StreamingMic] WS connected, sending config");
       ws.send(JSON.stringify({
         type: "config",
         language: "uk",
@@ -97,42 +105,37 @@ export function useStreamingMic(options: UseStreamingMicOptions = {}) {
       try {
         const data = JSON.parse(event.data);
         if (data.type === "ready") {
+          console.log("[StreamingMic] STT ready, listening...");
           updateState("listening");
         } else if (data.type === "transcript") {
           if (data.is_final) {
+            console.log("[StreamingMic] Final transcript:", data.text);
             setPartialText("");
             onSpeechSegmentRef.current?.({
-              text: data.text,
+              text: data.text || "",
               isFinal: true,
               timestamp: Date.now(),
             });
           } else {
             setPartialText(data.text || "");
-            onSpeechSegmentRef.current?.({
-              text: data.text || "",
-              isFinal: false,
-              timestamp: Date.now(),
-            });
           }
         } else if (data.type === "error") {
-          console.error("STT WS error:", data.error);
+          console.error("[StreamingMic] STT error:", data.error);
         }
       } catch (e) {
-        console.error("Failed to parse STT WS message", e);
+        console.error("[StreamingMic] Parse error", e);
       }
     };
 
     ws.onerror = (e) => {
-      console.error("STT WS connection error", e);
+      console.error("[StreamingMic] WS error", e);
     };
 
-    ws.onclose = () => {
+    ws.onclose = (e) => {
+      console.log("[StreamingMic] WS closed", e.code, e.reason);
       if (isRunningRef.current) {
-        // Auto-reconnect after 2s
         reconnectTimeoutRef.current = setTimeout(() => {
-          if (isRunningRef.current) {
-            connectWs();
-          }
+          if (isRunningRef.current) connectWs();
         }, 2000);
       }
     };
@@ -147,45 +150,42 @@ export function useStreamingMic(options: UseStreamingMicOptions = {}) {
       clearTimeout(reconnectTimeoutRef.current);
       reconnectTimeoutRef.current = null;
     }
+    if (silenceTimerRef.current) {
+      clearTimeout(silenceTimerRef.current);
+      silenceTimerRef.current = null;
+    }
 
-    // Stop Worklet
+    // Request final transcription before closing
+    sendTranscribe();
+
     if (workletNodeRef.current) {
       workletNodeRef.current.port.postMessage({ type: "stop" });
       workletNodeRef.current.disconnect();
       workletNodeRef.current = null;
     }
-
-    // Stop source
     if (sourceRef.current) {
       sourceRef.current.disconnect();
       sourceRef.current = null;
     }
-
-    // Stop analyser
     if (analyserRef.current) {
       analyserRef.current.disconnect();
       analyserRef.current = null;
     }
-
-    // Close AudioContext
     if (audioContextRef.current && audioContextRef.current.state !== "closed") {
       await audioContextRef.current.close();
       audioContextRef.current = null;
     }
-
-    // Stop tracks
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((t) => t.stop());
       streamRef.current = null;
     }
-
-    // Close WS
     if (wsRef.current) {
-      wsRef.current.send(JSON.stringify({ type: "close" }));
-      wsRef.current.close();
+      try {
+        wsRef.current.send(JSON.stringify({ type: "close" }));
+        wsRef.current.close();
+      } catch {}
       wsRef.current = null;
     }
-
     if (timerRef.current) {
       clearInterval(timerRef.current);
       timerRef.current = null;
@@ -195,7 +195,8 @@ export function useStreamingMic(options: UseStreamingMicOptions = {}) {
     setAudioLevel(0);
     setPartialText("");
     setDuration(0);
-  }, [updateState]);
+    hasSpeechRef.current = false;
+  }, [updateState, sendTranscribe]);
 
   const start = useCallback(async () => {
     if (isRunningRef.current) return;
@@ -203,7 +204,6 @@ export function useStreamingMic(options: UseStreamingMicOptions = {}) {
     try {
       updateState("connecting");
 
-      // Get microphone stream
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: {
           echoCancellation: true,
@@ -216,22 +216,19 @@ export function useStreamingMic(options: UseStreamingMicOptions = {}) {
 
       streamRef.current = stream;
 
-      // Create AudioContext
       const AudioCtx =
         (window as unknown as { AudioContext: typeof AudioContext; webkitAudioContext: typeof AudioContext }).AudioContext ||
         (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       const audioCtx = new AudioCtx({ sampleRate });
       audioContextRef.current = audioCtx;
 
-      // Load AudioWorklet processor
       await audioCtx.audioWorklet.addModule("/pcm-processor.js");
 
-      // Create nodes
       const source = audioCtx.createMediaStreamSource(stream);
       sourceRef.current = source;
 
       const workletNode = new AudioWorkletNode(audioCtx, "pcm-processor", {
-        processorOptions: { chunkSize },
+        processorOptions: { chunkSize: 4096 },
       });
       workletNodeRef.current = workletNode;
 
@@ -239,40 +236,17 @@ export function useStreamingMic(options: UseStreamingMicOptions = {}) {
       analyser.fftSize = 256;
       analyserRef.current = analyser;
 
-      // Connect: source -> worklet -> analyser -> destination
       source.connect(workletNode);
       workletNode.connect(analyser);
       analyser.connect(audioCtx.destination);
 
-      // Handle worklet messages (PCM chunks)
       workletNode.port.onmessage = (e) => {
         if (e.data.type === "chunk" && wsRef.current?.readyState === WebSocket.OPEN) {
-          // Send PCM16 bytes to STT WebSocket
           wsRef.current.send(e.data.pcm16);
         }
       };
 
-      // Audio level monitoring
-      const dataArray = new Uint8Array(analyser.frequencyBinCount);
-      let lastLevelTime = 0;
-
-      const updateLevel = () => {
-        if (!isRunningRef.current) return;
-        analyser.getByteFrequencyData(dataArray);
-        let sum = 0;
-        for (let i = 0; i < dataArray.length; i++) sum += dataArray[i];
-        const avg = sum / dataArray.length / 255;
-        const now = Date.now();
-        if (now - lastLevelTime > 50) {
-          setAudioLevel(avg);
-          onAudioLevelRef.current?.(avg);
-          lastLevelTime = now;
-        }
-        requestAnimationFrame(updateLevel);
-      };
-      requestAnimationFrame(updateLevel);
-
-      // Connect STT WebSocket
+      // Connect STT WS
       connectWs();
 
       // Start worklet
@@ -282,25 +256,63 @@ export function useStreamingMic(options: UseStreamingMicOptions = {}) {
       startTimeRef.current = Date.now();
       updateState("listening");
 
+      // Audio level + silence detection
+      const dataArray = new Uint8Array(analyser.frequencyBinCount);
+      let lastSoundTime = Date.now();
+      let lastLevelTime = 0;
+
+      const monitor = () => {
+        if (!isRunningRef.current) return;
+        analyser.getByteFrequencyData(dataArray);
+        let sum = 0;
+        for (let i = 0; i < dataArray.length; i++) sum += dataArray[i];
+        const avg = sum / dataArray.length / 255;
+        const now = Date.now();
+
+        if (now - lastLevelTime > 50) {
+          setAudioLevel(avg);
+          onAudioLevelRef.current?.(avg);
+          lastLevelTime = now;
+        }
+
+        // Silence detection
+        if (avg > silenceThreshold) {
+          hasSpeechRef.current = true;
+          lastSoundTime = now;
+          if (silenceTimerRef.current) {
+            clearTimeout(silenceTimerRef.current);
+            silenceTimerRef.current = null;
+          }
+        } else if (hasSpeechRef.current && now - lastSoundTime > silenceDuration) {
+          // Speech ended → request transcription
+          console.log("[StreamingMic] Silence detected, requesting transcription");
+          sendTranscribe();
+          hasSpeechRef.current = false;
+          silenceTimerRef.current = null;
+        }
+
+        requestAnimationFrame(monitor);
+      };
+      requestAnimationFrame(monitor);
+
       // Duration timer
       timerRef.current = setInterval(() => {
         setDuration(Math.floor((Date.now() - startTimeRef.current) / 1000));
       }, 200);
     } catch (e) {
       const err = e as Error;
-      console.error("Streaming mic start failed", err);
+      console.error("[StreamingMic] Start failed", err);
       updateState("error");
       onErrorRef.current?.(err);
-      // Cleanup on error
       await stop();
     }
-  }, [sampleRate, chunkSize, connectWs, stop, updateState]);
+  }, [sampleRate, connectWs, stop, updateState, silenceThreshold, silenceDuration, sendTranscribe]);
 
-  // Cleanup on unmount
   useEffect(() => {
     return () => {
       isRunningRef.current = false;
       if (reconnectTimeoutRef.current) clearTimeout(reconnectTimeoutRef.current);
+      if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current);
       if (timerRef.current) clearInterval(timerRef.current);
       if (workletNodeRef.current) workletNodeRef.current.disconnect();
       if (sourceRef.current) sourceRef.current.disconnect();
