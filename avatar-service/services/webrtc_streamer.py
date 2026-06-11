@@ -1,12 +1,13 @@
 """WebRTC streamer for low-latency avatar video streaming.
 
-Uses aiortc for async WebRTC with a custom PushVideoTrack
-that yields JPEG frames from an async queue via recv().
+Uses aiortc with a proper VideoStreamTrack subclass that yields
+JPEG frames from an async queue via recv().
 """
 import asyncio
+import fractions
 import time
 import uuid
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, Optional, Tuple
 
 from core.config import settings
 from core.logging import get_logger
@@ -33,26 +34,60 @@ def _get_av():
     return _av
 
 
-class PushVideoTrack:
-    """
-    Push-based video track for WebRTC.
+class FrameQueue:
+    """Thread-safe async queue for JPEG frames."""
 
-    This is a plain Python class (not inheriting from aiortc)
-    that gets wrapped by addTrack() via duck-typing.
+    def __init__(self, maxsize: int = 64):
+        self._queue: asyncio.Queue = asyncio.Queue(maxsize=maxsize)
+        self._closed = False
+
+    def put_nowait(self, item):
+        if self._closed:
+            return
+        try:
+            self._queue.put_nowait(item)
+        except asyncio.QueueFull:
+            try:
+                self._queue.get_nowait()
+            except asyncio.QueueEmpty:
+                pass
+            self._queue.put_nowait(item)
+
+    async def get(self, timeout: float = 5.0):
+        return await asyncio.wait_for(self._queue.get(), timeout=timeout)
+
+    def close(self):
+        self._closed = True
+        try:
+            self._queue.put_nowait(None)
+        except asyncio.QueueFull:
+            pass
+
+
+class PushVideoStreamTrack:
+    """
+    Video track that yields frames from a queue.
+
+    This class provides the interface expected by aiortc's
+    addTrack(): kind, id, readyState, on, remove_all_listeners, stop, recv.
     """
 
     kind = "video"
-    _started = False
-    _start_time: float = 0
-    _timestamp: int = 0
 
     def __init__(self, fps: int = 15):
-        self.id = str(uuid.uuid4())
+        self._id = str(uuid.uuid4())
         self._fps = fps
-        self._frame_queue: asyncio.Queue = asyncio.Queue(maxsize=64)
-        self._closed = False
+        self._frame_queue = FrameQueue()
         self._ended = False
         self._listeners: Dict[str, list] = {}
+        # aiortc timing state
+        self._started = False
+        self._start_time: float = 0
+        self._timestamp: int = 0
+
+    @property
+    def id(self) -> str:
+        return self._id
 
     @property
     def readyState(self) -> str:
@@ -71,7 +106,7 @@ class PushVideoTrack:
         self._listeners.clear()
 
     def emit(self, event: str) -> None:
-        for listener in self._listeners.get(event, []):
+        for listener in list(self._listeners.get(event, [])):
             try:
                 listener()
             except Exception:
@@ -80,25 +115,13 @@ class PushVideoTrack:
     def stop(self) -> None:
         if not self._ended:
             self._ended = True
-            self._closed = True
+            self._frame_queue.close()
             self.emit("ended")
             self.remove_all_listeners()
-            try:
-                self._frame_queue.put_nowait(None)
-            except asyncio.QueueFull:
-                pass
 
     async def push_frame(self, jpeg_bytes: bytes) -> None:
-        if self._closed:
-            return
-        try:
-            self._frame_queue.put_nowait(jpeg_bytes)
-        except asyncio.QueueFull:
-            try:
-                self._frame_queue.get_nowait()
-            except asyncio.QueueEmpty:
-                pass
-            self._frame_queue.put_nowait(jpeg_bytes)
+        """Push a JPEG frame into the queue."""
+        self._frame_queue.put_nowait(jpeg_bytes)
 
 
 class PeerSession:
@@ -113,21 +136,12 @@ class PeerSession:
         self.audio_bytes_pushed = 0
         self.is_active = True
         self.pc = None
-        self.video_track: Optional[PushVideoTrack] = None
+        self.video_track: Optional[PushVideoStreamTrack] = None
         self._pending_candidates: list = []
 
 
 class WebRTCStreamer:
-    """
-    Manages WebRTC peer connections for avatar video streaming.
-
-    Flow:
-    1. Client creates session -> session_id
-    2. Client sends SDP offer -> server creates RTCPeerConnection, returns answer
-    3. Client sends ICE candidates -> server adds them
-    4. Audio arrives via REST -> generates frames -> pushes to video track
-    5. Video flows to client via WebRTC VP8
-    """
+    """Manages WebRTC peer connections for avatar video streaming."""
 
     def __init__(self):
         self.peers: Dict[str, PeerSession] = {}
@@ -138,8 +152,8 @@ class WebRTCStreamer:
         if self._initialized:
             return
         try:
-            _get_aiortc()
-            logger.info("webrtc_initialized", backend="aiortc")
+            aiortc = _get_aiortc()
+            logger.info("webrtc_initialized", backend="aiortc", version=getattr(aiortc, '__version__', 'unknown'))
         except ImportError as e:
             logger.warning("aiortc_not_installed", message=str(e))
         self._initialized = True
@@ -161,7 +175,6 @@ class WebRTCStreamer:
 
         try:
             aiortc = _get_aiortc()
-
             pc = aiortc.RTCPeerConnection(
                 configuration=aiortc.RTCConfiguration(
                     iceServers=[
@@ -172,20 +185,13 @@ class WebRTCStreamer:
             )
             peer.pc = pc
 
-            video_track = PushVideoTrack(fps=15)
-            peer.video_track = video_track
+            # Create our push-based track
+            push_track = PushVideoStreamTrack(fps=15)
+            peer.video_track = push_track
 
-            # Wrap PushVideoTrack in aiortc's track adapter
-            # aiortc.addTrack() expects a MediaStreamTrack subclass
-            # We use pc.addTrack() which internally does:
-            #   track._track = track (the raw track)
-            #   and wraps it in RTCRtpSender
-            # The trick: addTrack in aiortc checks isinstance(track, MediaStreamTrack)
-            # Since our PushVideoTrack is NOT a MediaStreamTrack, we need a different approach.
-            #
-            # SOLUTION: Create an aiortc VideoStreamTrack that delegates to our queue
-            track = _create_delegating_track(video_track, pc)
-            pc.addTrack(track)
+            # Wrap in aiortc VideoStreamTrack for addTrack()
+            wrapped = _wrap_push_track(push_track)
+            pc.addTrack(wrapped)
 
             @pc.on("connectionstatechange")
             async def on_connectionstatechange():
@@ -197,10 +203,9 @@ class WebRTCStreamer:
             logger.info("webrtc_peer_created", session_id=sid, avatar_id=peer.avatar_id)
 
         except Exception as e:
-            logger.error("webrtc_peer_create_failed", session_id=sid, error=str(e))
+            logger.error("webrtc_peer_create_failed", session_id=sid, error=str(e), exc_info=True)
 
         self.peers[sid] = peer
-
         return {
             "session_id": sid,
             "avatar_id": peer.avatar_id,
@@ -260,7 +265,7 @@ class WebRTCStreamer:
             }
 
         except Exception as e:
-            logger.error("webrtc_offer_failed", session_id=session_id, error=str(e))
+            logger.error("webrtc_offer_failed", session_id=session_id, error=str(e), exc_info=True)
             return {
                 "sdp": self._generate_answer_sdp(sdp),
                 "type": "answer",
@@ -424,53 +429,55 @@ class WebRTCStreamer:
         logger.info("webrtc_shutdown")
 
 
-def _create_delegating_track(push_track: PushVideoTrack, pc) -> Any:
+def _wrap_push_track(push_track: PushVideoStreamTrack):
     """
-    Create an aiortc-compatible VideoStreamTrack that delegates
-    frame delivery to our PushVideoTrack's queue.
+    Create an aiortc VideoStreamTrack that wraps our PushVideoStreamTrack.
+
+    aiortc.addTrack() requires isinstance(track, MediaStreamTrack).
+    This function creates a proper aiortc.VideoStreamTrack subclass
+    that delegates recv() to the push track's frame queue.
     """
     aiortc = _get_aiortc()
     av = _get_av()
-    import fractions
     from aiortc.mediastreams import MediaStreamError
 
     VIDEO_CLOCK_RATE = 90000
     VIDEO_PTIME = 1 / push_track._fps
 
-    class DelegatingVideoTrack(aiortc.VideoStreamTrack):
+    class WrappedVideoTrack(aiortc.VideoStreamTrack):
+        """aiortc-compatible track that yields frames from PushVideoStreamTrack's queue."""
+
         def __init__(self):
             super().__init__()
             self._push_track = push_track
-            self._started = False
-            self._start_time = 0.0
-            self._timestamp = 0
+            self._ts_started = False
+            self._ts_start_time = 0.0
+            self._ts_current = 0
 
         async def next_timestamp(self):
             if self.readyState != "live":
                 raise MediaStreamError
 
-            if self._started:
-                self._timestamp += int(VIDEO_PTIME * VIDEO_CLOCK_RATE)
-                wait = self._start_time + (self._timestamp / VIDEO_CLOCK_RATE) - time.time()
+            if self._ts_started:
+                self._ts_current += int(VIDEO_PTIME * VIDEO_CLOCK_RATE)
+                wait = self._ts_start_time + (self._ts_current / VIDEO_CLOCK_RATE) - time.time()
                 if wait > 0:
                     await asyncio.sleep(wait)
             else:
-                self._start_time = time.time()
-                self._timestamp = 0
-                self._started = True
+                self._ts_start_time = time.time()
+                self._ts_current = 0
+                self._ts_started = True
 
-            return self._timestamp, fractions.Fraction(1, VIDEO_CLOCK_RATE)
+            return self._ts_current, fractions.Fraction(1, VIDEO_CLOCK_RATE)
 
         async def recv(self):
             pts, time_base = await self.next_timestamp()
 
-            while not self._push_track._closed:
+            while not self._push_track._ended:
                 try:
-                    jpeg_bytes = await asyncio.wait_for(
-                        self._push_track._frame_queue.get(), timeout=5.0
-                    )
+                    jpeg_bytes = await self._push_track._frame_queue.get(timeout=5.0)
                 except asyncio.TimeoutError:
-                    # Return a black frame to keep connection alive
+                    # Send black frame to keep connection alive
                     frame = av.VideoFrame(width=256, height=256, format="rgb24")
                     frame.planes[0].update(b"\x00" * (256 * 256 * 3))
                     frame.pts = pts
@@ -487,7 +494,6 @@ def _create_delegating_track(push_track: PushVideoTrack, pc) -> Any:
 
                     img = Image.open(BytesIO(jpeg_bytes))
                     img_rgb = np.array(img)
-
                     frame = av.VideoFrame.from_ndarray(img_rgb, format="rgb24")
                     frame.pts = pts
                     frame.time_base = time_base
@@ -499,7 +505,7 @@ def _create_delegating_track(push_track: PushVideoTrack, pc) -> Any:
 
             raise MediaStreamError
 
-    return DelegatingVideoTrack()
+    return WrappedVideoTrack()
 
 
 webrtc_streamer = WebRTCStreamer()
