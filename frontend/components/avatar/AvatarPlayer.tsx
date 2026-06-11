@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import { Volume2, VolumeX, Maximize2, Loader2, Video, Wifi } from "lucide-react";
 import { useSettingsStore } from "@/lib/store/settings";
-import { useWebRtc } from "@/hooks/useWebRtc";
+import { useWebRtc } from "@/hooks/useWebRTC";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/Button";
 
