@@ -33,8 +33,10 @@ export function useAudioPlayback(options: UseAudioPlaybackOptions = {}) {
 
   const play = useCallback(async (source: string | Blob) => {
     try {
+      console.log("[AudioPlayback] play() called, source type:", typeof source, source instanceof Blob ? `Blob size=${source.size} type=${source.type}` : source.substring?.(0, 50));
       const ctx = getCtx();
       if (!ctx) throw new Error("Failed to create AudioContext");
+      console.log("[AudioPlayback] ctx state:", ctx.state);
 
       if (ctx.state === "suspended") {
         await ctx.resume();
@@ -63,6 +65,8 @@ export function useAudioPlayback(options: UseAudioPlaybackOptions = {}) {
       sourceNode.connect(ctx.destination);
       sourceRef.current = sourceNode;
 
+      console.log("[AudioPlayback] audio decoded, duration:", audioBuffer.duration, "channels:", audioBuffer.numberOfChannels, "sampleRate:", audioBuffer.sampleRate);
+
       sourceNode.onended = () => {
         setIsPlaying(false);
         onEndRef.current?.();
@@ -70,7 +74,9 @@ export function useAudioPlayback(options: UseAudioPlaybackOptions = {}) {
 
       setIsPlaying(true);
       onStartRef.current?.();
+      console.log("[AudioPlayback] starting playback...");
       sourceNode.start(0);
+      console.log("[AudioPlayback] playback started successfully");
     } catch (e) {
       const err = e as Error;
       console.error("[AudioPlayback] Error:", err);
