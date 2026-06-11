@@ -22,7 +22,10 @@ export function useAutoTts() {
   const { play, stop: stopPlayback } = useAudioPlayback({
     onStart: () => setIsSpeaking(true),
     onEnd: () => setIsSpeaking(false),
-    onError: () => setIsSpeaking(false),
+    onError: (e) => {
+      console.error("Auto-TTS playback error:", e);
+      setIsSpeaking(false);
+    },
   });
 
   // Track streamingMessageId before it gets cleared

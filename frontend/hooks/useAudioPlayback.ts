@@ -11,109 +11,104 @@ interface UseAudioPlaybackOptions {
 export function useAudioPlayback(options: UseAudioPlaybackOptions = {}) {
   const { onEnd, onStart, onError } = options;
   const [isPlaying, setIsPlaying] = useState(false);
-  const [currentSrc, setCurrentSrc] = useState<string | null>(null);
-  const [duration, setDuration] = useState(0);
-  const [currentTime, setCurrentTime] = useState(0);
 
-  const audioRef = useRef<HTMLAudioElement | null>(null);
-  const urlRef = useRef<string | null>(null);
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const sourceRef = useRef<AudioBufferSourceNode | null>(null);
 
-  // Initialize audio element once
-  useEffect(() => {
-    const audio = new Audio();
-    audio.preload = "auto";
-    audioRef.current = audio;
+  // Stable refs to avoid stale closures
+  const onEndRef = useRef(onEnd);
+  onEndRef.current = onEnd;
+  const onStartRef = useRef(onStart);
+  onStartRef.current = onStart;
+  const onErrorRef = useRef(onError);
+  onErrorRef.current = onError;
 
-    const onLoadedMetadata = () => setDuration(audio.duration || 0);
-    const onTimeUpdate = () => setCurrentTime(audio.currentTime);
-    const onPlayHandler = () => {
-      setIsPlaying(true);
-      onStart?.();
-    };
-    const onPauseHandler = () => setIsPlaying(false);
-    const onEndedHandler = () => {
-      setIsPlaying(false);
-      setCurrentTime(0);
-      onEnd?.();
-    };
-    const onErrorHandler = () => {
-      setIsPlaying(false);
-      onError?.(new Error("Audio playback error"));
-    };
-
-    audio.addEventListener("loadedmetadata", onLoadedMetadata);
-    audio.addEventListener("timeupdate", onTimeUpdate);
-    audio.addEventListener("play", onPlayHandler);
-    audio.addEventListener("pause", onPauseHandler);
-    audio.addEventListener("ended", onEndedHandler);
-    audio.addEventListener("error", onErrorHandler);
-
-    return () => {
-      audio.removeEventListener("loadedmetadata", onLoadedMetadata);
-      audio.removeEventListener("timeupdate", onTimeUpdate);
-      audio.removeEventListener("play", onPlayHandler);
-      audio.removeEventListener("pause", onPauseHandler);
-      audio.removeEventListener("ended", onEndedHandler);
-      audio.removeEventListener("error", onErrorHandler);
-      audio.pause();
-      if (urlRef.current) URL.revokeObjectURL(urlRef.current);
-    };
-  }, [onEnd, onStart, onError]);
-
-  const play = useCallback(async (source: string | Blob) => {
-    if (!audioRef.current) return;
-
-    // Cleanup previous
-    if (urlRef.current) {
-      URL.revokeObjectURL(urlRef.current);
-      urlRef.current = null;
+  const getCtx = useCallback(() => {
+    if (!audioCtxRef.current || audioCtxRef.current.state === "closed") {
+      const AudioCtx = (window as any).AudioContext || (window as any).webkitAudioContext;
+      audioCtxRef.current = new AudioCtx();
     }
-
-    let url: string;
-    if (typeof source === "string") {
-      url = source;
-    } else {
-      url = URL.createObjectURL(source);
-      urlRef.current = url;
-    }
-
-    audioRef.current.src = url;
-    setCurrentSrc(url);
-
-    try {
-      await audioRef.current.play();
-    } catch (e) {
-      const err = e as Error;
-      onError?.(err);
-    }
-  }, [onError]);
-
-  const pause = useCallback(() => {
-    audioRef.current?.pause();
+    return audioCtxRef.current;
   }, []);
 
+  const play = useCallback(async (source: string | Blob) => {
+    try {
+      const ctx = getCtx();
+
+      if (ctx.state === "suspended") {
+        await ctx.resume();
+      }
+
+      // Stop previous
+      if (sourceRef.current) {
+        try { sourceRef.current.stop(); } catch {}
+        sourceRef.current.disconnect();
+        sourceRef.current = null;
+      }
+
+      let audioBuffer: AudioBuffer;
+
+      if (typeof source === "string") {
+        const resp = await fetch(source);
+        const arrayBuf = await resp.arrayBuffer();
+        audioBuffer = await ctx.decodeAudioData(arrayBuf);
+      } else {
+        const arrayBuf = await source.arrayBuffer();
+        audioBuffer = await ctx.decodeAudioData(arrayBuf);
+      }
+
+      const sourceNode = ctx.createBufferSource();
+      sourceNode.buffer = audioBuffer;
+      sourceNode.connect(ctx.destination);
+      sourceRef.current = sourceNode;
+
+      sourceNode.onended = () => {
+        setIsPlaying(false);
+        onEndRef.current?.();
+      };
+
+      setIsPlaying(true);
+      onStartRef.current?.();
+      sourceNode.start(0);
+    } catch (e) {
+      const err = e as Error;
+      console.error("[AudioPlayback] Error:", err);
+      setIsPlaying(false);
+      onErrorRef.current?.(err);
+    }
+  }, [getCtx]);
+
   const stop = useCallback(() => {
-    if (audioRef.current) {
-      audioRef.current.pause();
-      audioRef.current.currentTime = 0;
+    if (sourceRef.current) {
+      try { sourceRef.current.stop(); } catch {}
+      sourceRef.current.disconnect();
+      sourceRef.current = null;
     }
     setIsPlaying(false);
   }, []);
 
-  const setVolume = useCallback((volume: number) => {
-    if (audioRef.current) {
-      audioRef.current.volume = Math.max(0, Math.min(1, volume));
+  const pause = useCallback(() => {
+    if (audioCtxRef.current && audioCtxRef.current.state === "running") {
+      audioCtxRef.current.suspend();
     }
+  }, []);
+
+  // Cleanup on unmount
+  useEffect(() => {
+    return () => {
+      if (sourceRef.current) {
+        try { sourceRef.current.stop(); } catch {}
+      }
+      if (audioCtxRef.current && audioCtxRef.current.state !== "closed") {
+        audioCtxRef.current.close();
+      }
+    };
   }, []);
 
   return {
     isPlaying,
-    currentSrc,
-    duration,
-    currentTime,
     play,
     pause,
     stop,
-    setVolume,
   };
 }
