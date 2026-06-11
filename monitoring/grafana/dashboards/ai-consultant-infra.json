@@ -92,7 +92,7 @@
       "gridPos": { "h": 8, "w": 8, "x": 0, "y": 12 },
       "targets": [
         {
-          "expr": "DCGM_FB_USED",
+          "expr": "DCGM_FI_DEV_FB_USED",
           "legendFormat": "Used MB",
           "refId": "A"
         }
@@ -111,7 +111,7 @@
       "gridPos": { "h": 8, "w": 8, "x": 8, "y": 12 },
       "targets": [
         {
-          "expr": "DCGM_GPU_UTIL",
+          "expr": "DCGM_FI_DEV_GPU_UTIL",
           "legendFormat": "GPU Util %",
           "refId": "A"
         }
@@ -130,7 +130,7 @@
       "gridPos": { "h": 8, "w": 8, "x": 16, "y": 12 },
       "targets": [
         {
-          "expr": "DCGM_GPU_TEMP",
+          "expr": "DCGM_FI_DEV_GPU_TEMP",
           "legendFormat": "Temp C",
           "refId": "A"
         }
