@@ -108,7 +108,7 @@ export function VoiceStreamInput({ disabled, className }: VoiceStreamInputProps)
       {/* Main button */}
       <Button
         type="button"
-        variant={isActive ? "danger" : "default"}
+        variant={isActive ? "danger" : "primary"}
         size="lg"
         onClick={handleClick}
         disabled={disabled || isProcessing || isConnecting}
