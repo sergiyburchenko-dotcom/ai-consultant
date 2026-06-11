@@ -90,6 +90,113 @@ async def session_stats(
     return streamer.get_stats(session_id)
 
 
+@router.post("/sessions/{session_id}/animate")
+async def animate_and_push(
+    session_id: str,
+    audio_base64: str,
+    fps: int = 15,
+    resolution: str = "256x256",
+    streamer: WebRTCStreamer = Depends(get_webrtc_streamer),
+):
+    """
+    Animate avatar from audio and push frames through WebRTC video track.
+
+    This is the primary endpoint for real-time avatar animation:
+    1. Client sends base64 audio
+    2. Server generates LivePortrait frames
+    3. Frames are pushed through the WebRTC video track
+    4. Client receives VP8 video in real-time
+    """
+    import base64
+    import numpy as np
+
+    if session_id not in streamer.peers:
+        raise HTTPException(status_code=404, detail="Session not found")
+
+    peer = streamer.peers[session_id]
+    if not peer.video_track:
+        raise HTTPException(status_code=400, detail="No video track")
+
+    try:
+        # Decode audio
+        audio_bytes = base64.b64decode(audio_base64)
+        audio_int16 = np.frombuffer(audio_bytes, dtype=np.int16)
+        audio_float = audio_int16.astype(np.float32) / 32767.0
+
+        if len(audio_float) < 16000 * 0.1:  # < 100ms
+            return {"status": "skipped", "reason": "audio too short"}
+
+        # Generate frames and push to WebRTC
+        frame_count = 0
+        async for chunk in audio2video_pipeline.animate_stream(
+            audio=audio_float,
+            sample_rate=16000,
+            avatar_id=peer.avatar_id,
+            fps=fps,
+            resolution=resolution,
+            chunk_size=5,
+        ):
+            for frame in chunk["frames"]:
+                jpeg_bytes = VideoHandler.frame_to_jpeg_bytes(frame, quality=75)
+                await peer.video_track.add_frame(jpeg_bytes)
+                peer.frames_pushed += 1
+                frame_count += 1
+
+        return {"status": "ok", "frames_pushed": frame_count}
+
+    except Exception as e:
+        logger.error("animate_push_failed", session_id=session_id, error=str(e))
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("/sessions/{session_id}/animate-rest")
+async def animate_rest(
+    session_id: str,
+    audio_base64: str,
+    fps: int = 15,
+    resolution: str = "256x256",
+    streamer: WebRTCStreamer = Depends(get_webrtc_streamer),
+):
+    """
+    Animate and push frames, but return the result as base64 JPEG array.
+    Fallback for clients that can't use WebRTC video tracks.
+    """
+    import base64
+    import numpy as np
+
+    if session_id not in streamer.peers:
+        raise HTTPException(status_code=404, detail="Session not found")
+
+    peer = streamer.peers[session_id]
+
+    try:
+        audio_bytes = base64.b64decode(audio_base64)
+        audio_int16 = np.frombuffer(audio_bytes, dtype=np.int16)
+        audio_float = audio_int16.astype(np.float32) / 32767.0
+
+        if len(audio_float) < 16000 * 0.1:
+            return {"status": "skipped", "frames": []}
+
+        frames_base64 = []
+        async for chunk in audio2video_pipeline.animate_stream(
+            audio=audio_float,
+            sample_rate=16000,
+            avatar_id=peer.avatar_id,
+            fps=fps,
+            resolution=resolution,
+            chunk_size=5,
+        ):
+            for frame in chunk["frames"]:
+                jpeg_bytes = VideoHandler.frame_to_jpeg_bytes(frame, quality=75)
+                frames_base64.append(base64.b64encode(jpeg_bytes).decode("utf-8"))
+
+        return {"status": "ok", "frames": frames_base64}
+
+    except Exception as e:
+        logger.error("animate_rest_failed", session_id=session_id, error=str(e))
+        raise HTTPException(status_code=500, detail=str(e))
+
+
 @router.websocket("/ws/{session_id}")
 async def webrtc_ws(
     websocket: WebSocket,
@@ -197,7 +304,11 @@ async def _stream_frames_ws(
             await websocket.send_bytes(
                 len(jpeg).to_bytes(4, "big") + jpeg
             )
-            await streamer.push_audio(session_id, b"")  # no-op tracking
+
+            # Also push to WebRTC track if available
+            if peer.video_track:
+                await peer.video_track.add_frame(jpeg)
+                peer.frames_pushed += 1
 
         if chunk["is_last_chunk"]:
             await websocket.send_json({"type": "frame_done"})
