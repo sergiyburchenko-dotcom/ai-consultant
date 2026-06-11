@@ -34,6 +34,7 @@ export function useAudioPlayback(options: UseAudioPlaybackOptions = {}) {
   const play = useCallback(async (source: string | Blob) => {
     try {
       const ctx = getCtx();
+      if (!ctx) throw new Error("Failed to create AudioContext");
 
       if (ctx.state === "suspended") {
         await ctx.resume();
