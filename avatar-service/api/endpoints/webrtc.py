@@ -26,9 +26,12 @@ logger = get_logger(__name__)
 async def create_session(
     avatar_id: str = None,
     streamer: WebRTCStreamer = Depends(get_webrtc_streamer),
+    token: str = Depends(verify_internal_token),
 ):
     """Create a new WebRTC session."""
-    return await streamer.create_peer(avatar_id=avatar_id)
+    result = await streamer.create_peer(avatar_id=avatar_id)
+    result["ice_servers"] = settings.WEBRTC_ICE_SERVERS
+    return result
 
 
 @router.post("/sessions/{session_id}/offer", response_model=WebRTCAnswer)
@@ -36,6 +39,7 @@ async def handle_offer(
     session_id: str,
     offer: WebRTCOffer,
     streamer: WebRTCStreamer = Depends(get_webrtc_streamer),
+    token: str = Depends(verify_internal_token),
 ):
     """Handle WebRTC offer from client, return SDP answer."""
     try:
@@ -49,16 +53,17 @@ async def handle_offer(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
 
 
-@router.post("/sessions/{session_id}/ice", status_code=status.HTTP_204_NO_CONTENT)
+@router.post("/sessions/{session_id}/ice")
 async def add_ice_candidate(
     session_id: str,
     candidate: WebRTCIceCandidate,
     streamer: WebRTCStreamer = Depends(get_webrtc_streamer),
+    token: str = Depends(verify_internal_token),
 ):
-    """Add ICE candidate."""
+    """Add ICE candidate. Returns server-side candidates gathered so far."""
     try:
-        await streamer.add_ice_candidate(session_id, candidate.dict())
-        return None
+        out_candidates = await streamer.add_ice_candidate(session_id, candidate.dict())
+        return {"candidates": out_candidates}
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
 
@@ -67,6 +72,7 @@ async def add_ice_candidate(
 async def close_session(
     session_id: str,
     streamer: WebRTCStreamer = Depends(get_webrtc_streamer),
+    token: str = Depends(verify_internal_token),
 ):
     """Close WebRTC session."""
     await streamer.close_peer(session_id)
@@ -76,6 +82,7 @@ async def close_session(
 @router.get("/sessions")
 async def list_sessions(
     streamer: WebRTCStreamer = Depends(get_webrtc_streamer),
+    token: str = Depends(verify_internal_token),
 ):
     """List active WebRTC sessions."""
     return {"sessions": streamer.list_peers()}
@@ -85,6 +92,7 @@ async def list_sessions(
 async def session_stats(
     session_id: str,
     streamer: WebRTCStreamer = Depends(get_webrtc_streamer),
+    token: str = Depends(verify_internal_token),
 ):
     """Get session statistics."""
     return streamer.get_stats(session_id)
@@ -97,6 +105,7 @@ async def animate_and_push(
     fps: int = 15,
     resolution: str = "256x256",
     streamer: WebRTCStreamer = Depends(get_webrtc_streamer),
+    token: str = Depends(verify_internal_token),
 ):
     """
     Animate avatar from audio and push frames through WebRTC video track.
@@ -138,7 +147,7 @@ async def animate_and_push(
         ):
             for frame in chunk["frames"]:
                 jpeg_bytes = VideoHandler.frame_to_jpeg_bytes(frame, quality=75)
-                await peer.video_track.add_frame(jpeg_bytes)
+                await peer.video_track.push_frame(jpeg_bytes)
                 peer.frames_pushed += 1
                 frame_count += 1
 
@@ -156,6 +165,7 @@ async def animate_rest(
     fps: int = 15,
     resolution: str = "256x256",
     streamer: WebRTCStreamer = Depends(get_webrtc_streamer),
+    token: str = Depends(verify_internal_token),
 ):
     """
     Animate and push frames, but return the result as base64 JPEG array.
@@ -265,6 +275,10 @@ async def webrtc_ws(
         logger.error("webrtc_ws_error", session_id=session_id, error=str(e))
     finally:
         try:
+            await streamer.close_peer(session_id)
+        except Exception:
+            pass
+        try:
             await websocket.close()
         except Exception:
             pass
@@ -307,7 +321,7 @@ async def _stream_frames_ws(
 
             # Also push to WebRTC track if available
             if peer.video_track:
-                await peer.video_track.add_frame(jpeg)
+                await peer.video_track.push_frame(jpeg)
                 peer.frames_pushed += 1
 
         if chunk["is_last_chunk"]:

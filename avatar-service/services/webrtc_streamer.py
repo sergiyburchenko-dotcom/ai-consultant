@@ -138,6 +138,7 @@ class PeerSession:
         self.pc = None
         self.video_track: Optional[PushVideoStreamTrack] = None
         self._pending_candidates: list = []
+        self._out_candidates: list = []
 
 
 class WebRTCStreamer:
@@ -178,8 +179,12 @@ class WebRTCStreamer:
             pc = aiortc.RTCPeerConnection(
                 configuration=aiortc.RTCConfiguration(
                     iceServers=[
-                        aiortc.RTCIceServer(urls=s["urls"])
-                        for s in settings.WEBRTC_ICE_SERVERS
+                        aiortc.RTCIceServer(
+                            urls=s["urls"],
+                            username=s.get("username", ""),
+                            credential=s.get("credential", ""),
+                        )
+                        for s in settings.WEBRTC_ICE_SERVERS_INTERNAL
                     ]
                 )
             )
@@ -199,6 +204,15 @@ class WebRTCStreamer:
                 logger.info("webrtc_connection_state", session_id=sid, state=state)
                 if state in ("failed", "closed", "disconnected"):
                     peer.is_active = False
+
+            @pc.on("icecandidate")
+            async def on_icecandidate(candidate):
+                if candidate:
+                    peer._out_candidates.append({
+                        "candidate": candidate.candidate,
+                        "sdpMid": candidate.sdpMid,
+                        "sdpMLineIndex": candidate.sdpMLineIndex,
+                    })
 
             logger.info("webrtc_peer_created", session_id=sid, avatar_id=peer.avatar_id)
 
@@ -234,6 +248,8 @@ class WebRTCStreamer:
         try:
             aiortc = _get_aiortc()
 
+            logger.info("webrtc_offer_received", session_id=session_id, sdp_length=len(sdp), sdp_preview=sdp[:500])
+
             remote_desc = aiortc.RTCSessionDescription(sdp=sdp, type=sdp_type)
             await peer.pc.setRemoteDescription(remote_desc)
 
@@ -258,8 +274,13 @@ class WebRTCStreamer:
             answer = await peer.pc.createAnswer()
             await peer.pc.setLocalDescription(answer)
 
+            answer_sdp = peer.pc.localDescription.sdp
+
+            answer_sdp = self._fix_sdp_answer(answer_sdp)
+            logger.info("webrtc_answer_generated", session_id=session_id, sdp=answer_sdp)
+
             return {
-                "sdp": peer.pc.localDescription.sdp,
+                "sdp": answer_sdp,
                 "type": peer.pc.localDescription.type,
                 "session_id": session_id,
             }
@@ -276,7 +297,7 @@ class WebRTCStreamer:
         self,
         session_id: str,
         candidate: Dict[str, Any],
-    ) -> None:
+    ) -> list:
         if session_id not in self.peers:
             raise ValueError(f"Peer {session_id} not found")
 
@@ -284,18 +305,18 @@ class WebRTCStreamer:
         peer.last_activity = time.time()
 
         if peer.pc is None:
-            return
+            return []
 
         try:
             aiortc = _get_aiortc()
 
             candidate_str = candidate.get("candidate", "")
             if not candidate_str:
-                return
+                return peer._out_candidates
 
             parts = candidate_str.split()
             if len(parts) < 10:
-                return
+                return peer._out_candidates
 
             ice_candidate = aiortc.RTCIceCandidate(
                 component=int(parts[1]) if len(parts) > 1 else 1,
@@ -304,7 +325,7 @@ class WebRTCStreamer:
                 port=int(parts[5]) if len(parts) > 5 else 0,
                 priority=int(parts[3]) if len(parts) > 3 else 0,
                 protocol=parts[2] if len(parts) > 2 else "udp",
-                type=parts[7] if len(parts) > 7 else "host",
+                type=parts[8] if len(parts) > 8 else "host",
             )
 
             sdp_mid = candidate.get("sdpMid")
@@ -318,6 +339,11 @@ class WebRTCStreamer:
 
         except Exception as e:
             logger.warning("ice_candidate_failed", session_id=session_id, error=str(e))
+
+        await asyncio.sleep(0.2)
+        out = list(peer._out_candidates)
+        peer._out_candidates.clear()
+        return out
 
     async def push_frames_jpeg(self, session_id: str, jpeg_frames: list) -> int:
         if session_id not in self.peers:
@@ -386,15 +412,59 @@ class WebRTCStreamer:
         ]
 
     @staticmethod
+    def _fix_sdp_answer(answer_sdp: str) -> str:
+        import re
+
+        def _extract(sdp_text, attr):
+            m = re.search(rf'^a={attr}:(.+)$', sdp_text, re.MULTILINE)
+            return m.group(1).strip() if m else ""
+
+        ice_ufrag = _extract(answer_sdp, "ice-ufrag")
+        ice_pwd = _extract(answer_sdp, "ice-pwd")
+        fingerprint = _extract(answer_sdp, "fingerprint")
+
+        return (
+            "v=0\r\n"
+            "o=- 0 0 IN IP4 0.0.0.0\r\n"
+            "s=-\r\n"
+            "t=0 0\r\n"
+            "a=group:BUNDLE 0\r\n"
+            "a=msid-semantic: WMS *\r\n"
+            "m=video 9 UDP/TLS/RTP/SAVPF 96\r\n"
+            "c=IN IP4 0.0.0.0\r\n"
+            "a=rtcp:9 IN IP4 0.0.0.0\r\n"
+            "a=ice-ufrag:" + ice_ufrag + "\r\n"
+            "a=ice-pwd:" + ice_pwd + "\r\n"
+            "a=fingerprint:" + fingerprint + "\r\n"
+            "a=setup:passive\r\n"
+            "a=mid:0\r\n"
+            "a=sendonly\r\n"
+            "a=rtcp-mux\r\n"
+            "a=rtpmap:96 VP8/90000\r\n"
+            "a=rtcp-fb:96 nack\r\n"
+        )
+
+    @staticmethod
     def _generate_answer_sdp(offer_sdp: str) -> str:
         return (
             "v=0\r\n"
-            "o=- 0 0 IN IP4 127.0.0.1\r\n"
+            "o=- 0 0 IN IP4 0.0.0.0\r\n"
             "s=-\r\n"
             "t=0 0\r\n"
+            "a=group:BUNDLE 0\r\n"
+            "a=msid-semantic: WMS *\r\n"
             "m=video 9 UDP/TLS/RTP/SAVPF 96\r\n"
             "c=IN IP4 0.0.0.0\r\n"
+            "a=rtcp:9 IN IP4 0.0.0.0\r\n"
+            "a=ice-ufrag:fake\r\n"
+            "a=ice-pwd:fakepassword\r\n"
+            "a=fingerprint:sha-256 00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00\r\n"
+            "a=setup:passive\r\n"
+            "a=mid:0\r\n"
+            "a=sendonly\r\n"
+            "a=rtcp-mux\r\n"
             "a=rtpmap:96 VP8/90000\r\n"
+            "a=rtcp-fb:96 nack\r\n"
         )
 
     async def _cleanup_loop(self) -> None:
@@ -405,7 +475,7 @@ class WebRTCStreamer:
                 idle_threshold = settings.WEBRTC_SESSION_TIMEOUT
                 to_remove = [
                     sid for sid, p in self.peers.items()
-                    if (now - p.created_at) > idle_threshold
+                    if (now - p.last_activity) > idle_threshold
                 ]
                 for sid in to_remove:
                     await self.close_peer(sid)

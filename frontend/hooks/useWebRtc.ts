@@ -54,10 +54,15 @@ export function useWebRtc(options: UseWebRtcOptions = {}) {
 
       const sessionData = await sessionResp.json();
       const sid = sessionData.session_id;
+      const iceServers = sessionData.ice_servers || getIceServers();
 
       // 2. Create RTCPeerConnection
       const pc = new RTCPeerConnection({
-        iceServers: getIceServers(),
+        iceServers: iceServers.map((s: any) => ({
+          urls: Array.isArray(s.urls) ? s.urls : [s.urls],
+          ...(s.username ? { username: s.username } : {}),
+          ...(s.credential ? { credential: s.credential } : {}),
+        })),
       });
 
       pcRef.current = pc;
@@ -85,8 +90,8 @@ export function useWebRtc(options: UseWebRtcOptions = {}) {
         // ICE connection state changes
       };
 
-      // 5. Create offer
-      const offer = await pc.createOffer();
+      // 5. Create offer with video receive enabled
+      const offer = await pc.createOffer({ offerToReceiveVideo: true, offerToReceiveAudio: false });
       await pc.setLocalDescription(offer);
 
       // 6. Send offer to server
@@ -121,7 +126,7 @@ export function useWebRtc(options: UseWebRtcOptions = {}) {
       pc.onicecandidate = async (event) => {
         if (event.candidate) {
           try {
-            await fetch(`${baseUrl}/api/v1/webrtc/sessions/${sid}/ice`, {
+            const resp = await fetch(`${baseUrl}/api/v1/webrtc/sessions/${sid}/ice`, {
               method: "POST",
               headers: {
                 "Content-Type": "application/json",
@@ -133,6 +138,25 @@ export function useWebRtc(options: UseWebRtcOptions = {}) {
                 sdpMLineIndex: event.candidate.sdpMLineIndex,
               }),
             });
+
+            if (resp.ok) {
+              const data = await resp.json();
+              if (data.candidates && Array.isArray(data.candidates)) {
+                for (const c of data.candidates) {
+                  try {
+                    await pc.addIceCandidate(
+                      new RTCIceCandidate({
+                        candidate: c.candidate,
+                        sdpMid: c.sdpMid,
+                        sdpMLineIndex: c.sdpMLineIndex,
+                      })
+                    );
+                  } catch (e) {
+                    // Best effort
+                  }
+                }
+              }
+            }
           } catch (e) {
             // ICE candidate sending is best-effort
           }
