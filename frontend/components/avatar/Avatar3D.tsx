@@ -26,7 +26,7 @@ export function Avatar3D({ audioBlob, isSpeaking, className }: Avatar3DProps) {
 
   useEffect(() => {
     const possibleUrls = [
-      "/avatar/models/avatar.vrm",
+      "/static/avatar.vrm",
       "/models/avatar.vrm",
       "/avatar.vrm",
     ];

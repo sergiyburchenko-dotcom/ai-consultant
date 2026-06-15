@@ -74,7 +74,7 @@ export function AvatarPlayer({
 
     const checkVrm = async () => {
       try {
-        const resp = await fetch("/avatar/models/avatar.vrm", {
+        const resp = await fetch("/static/avatar.vrm", {
           method: "HEAD",
         });
         if (resp.ok) {
@@ -365,7 +365,7 @@ function Avatar3DInline({
   const [vrmUrl, setVrmUrl] = useState<string | null>(null);
 
   useEffect(() => {
-    setVrmUrl("/avatar/models/avatar.vrm?t=" + Date.now());
+    setVrmUrl("/static/avatar.vrm?t=" + Date.now());
   }, []);
 
   if (!vrmUrl) return null;
