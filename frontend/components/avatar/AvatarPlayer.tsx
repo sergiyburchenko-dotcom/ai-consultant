@@ -392,32 +392,52 @@ function Avatar3DCanvas({
 }) {
   // Dynamic import to avoid SSR issues
   const { Canvas } = require("@react-three/fiber");
-  const { OrbitControls, Environment } = require("@react-three/drei");
-  const { VRMLoader } = require("./VRMLoader");
+  const { OrbitControls } = require("@react-three/drei");
+  const { useAvatarAudio } = require("@/hooks/useAvatarAudio");
+  const { PhotoAvatar } = require("./PhotoAvatar");
+
+  function Scene({ audioBlob, isSpeaking }: { audioBlob?: Blob; isSpeaking?: boolean }) {
+    const { analyserNode, play, stop, isPlaying } = useAvatarAudio();
+
+    useEffect(() => {
+      if (audioBlob && isSpeaking) {
+        play(audioBlob);
+      } else if (!isSpeaking) {
+        stop();
+      }
+    }, [audioBlob, isSpeaking, play, stop]);
+
+    return (
+      <>
+        <ambientLight intensity={1.2} />
+        <directionalLight position={[2, 2, 3]} intensity={1} />
+        <directionalLight position={[-1, 0.5, -1]} intensity={0.4} />
+
+        <PhotoAvatar
+          photoUrl="/einstein.jpg"
+          analyserNode={analyserNode}
+          isSpeaking={isPlaying}
+        />
+
+        <OrbitControls
+          enablePan={false}
+          enableZoom={true}
+          minDistance={1}
+          maxDistance={4}
+          minPolarAngle={Math.PI / 3}
+          maxPolarAngle={Math.PI / 1.8}
+        />
+      </>
+    );
+  }
 
   return (
     <Canvas
-      camera={{ position: [0, 1.55, 1.8], fov: 25 }}
+      camera={{ position: [0, 0, 2.5], fov: 40 }}
       gl={{ antialias: true, alpha: true }}
       style={{ background: "transparent", width: "100%", height: "100%" }}
     >
-      <ambientLight intensity={0.7} />
-      <directionalLight position={[1, 1, 1]} intensity={0.8} />
-      <directionalLight position={[-1, 0.5, -1]} intensity={0.3} />
-
-      <VRMLoader vrmUrl={vrmUrl} audioBlob={audioBlob} isSpeaking={isSpeaking} />
-
-      <OrbitControls
-        enablePan={false}
-        enableZoom={false}
-        target={[0, 1.55, 0]}
-        minPolarAngle={Math.PI / 4}
-        maxPolarAngle={Math.PI / 2}
-        minDistance={1.2}
-        maxDistance={3}
-      />
-
-      <Environment preset="studio" />
+      <Scene audioBlob={audioBlob} isSpeaking={isSpeaking} />
     </Canvas>
   );
 }
