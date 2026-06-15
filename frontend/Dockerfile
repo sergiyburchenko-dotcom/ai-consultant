@@ -8,11 +8,7 @@ COPY package.json package-lock.json* ./
 # in the repo. Once lockfile is committed, switch to npm ci for
 # reproducible builds.
 # hadolint ignore=DL3016 - versions are in package.json
-RUN if [ -f package-lock.json ]; then \
-      npm ci --ignore-scripts --legacy-peer-deps; \
-    else \
-      npm install --ignore-scripts --legacy-peer-deps --no-audit --no-fund; \
-    fi
+RUN npm install --ignore-scripts --legacy-peer-deps --no-audit --no-fund
 
 FROM node:20.18.0-alpine AS builder
 WORKDIR /app
