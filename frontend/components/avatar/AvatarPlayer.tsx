@@ -397,7 +397,7 @@ function Avatar3DCanvas({
 
   return (
     <Canvas
-      camera={{ position: [0, 1.4, 2.5], fov: 40 }}
+      camera={{ position: [0, 1.55, 1.8], fov: 25 }}
       gl={{ antialias: true, alpha: true }}
       style={{ background: "transparent", width: "100%", height: "100%" }}
     >
@@ -410,10 +410,11 @@ function Avatar3DCanvas({
       <OrbitControls
         enablePan={false}
         enableZoom={false}
+        target={[0, 1.55, 0]}
         minPolarAngle={Math.PI / 4}
         maxPolarAngle={Math.PI / 2}
-        minDistance={1.5}
-        maxDistance={4}
+        minDistance={1.2}
+        maxDistance={3}
       />
 
       <Environment preset="studio" />
