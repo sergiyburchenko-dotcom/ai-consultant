@@ -9,13 +9,15 @@ COPY package.json package-lock.json* ./
 # reproducible builds.
 # hadolint ignore=DL3016 - versions are in package.json
 RUN if [ -f package-lock.json ]; then \
-      npm ci --ignore-scripts; \
+      npm ci --ignore-scripts --legacy-peer-deps; \
     else \
-      npm install --ignore-scripts --no-audit --no-fund; \
+      npm install --ignore-scripts --legacy-peer-deps --no-audit --no-fund; \
     fi
 
 FROM node:20.18.0-alpine AS builder
 WORKDIR /app
+ARG NEXT_PUBLIC_INTERNAL_TOKEN=""
+ENV NEXT_PUBLIC_INTERNAL_TOKEN=${NEXT_PUBLIC_INTERNAL_TOKEN}
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 RUN npm run build
