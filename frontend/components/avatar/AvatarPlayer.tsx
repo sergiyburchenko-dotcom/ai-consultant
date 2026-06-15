@@ -1,9 +1,15 @@
 "use client";
 
-import { useEffect, useRef, useState, useCallback } from "react";
-import { Volume2, VolumeX, Maximize2, Loader2, Video, Wifi } from "lucide-react";
+import { useEffect, useRef, useState, useCallback, Suspense } from "react";
+import {
+  Volume2,
+  VolumeX,
+  Maximize2,
+  Video,
+  Wifi,
+} from "lucide-react";
 import { useSettingsStore } from "@/lib/store/settings";
-import { useWebRtc } from "@/hooks/useWebRtc";
+import { useAvatarStream } from "@/hooks/useAvatarStream";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/Button";
 
@@ -13,7 +19,11 @@ interface AvatarPlayerProps {
   className?: string;
 }
 
-export function AvatarPlayer({ audioBlob, isSpeaking, className }: AvatarPlayerProps) {
+export function AvatarPlayer({
+  audioBlob,
+  isSpeaking,
+  className,
+}: AvatarPlayerProps) {
   const avatarEnabled = useSettingsStore((s) => s.avatarEnabled);
   const selectedAvatarId = useSettingsStore((s) => s.selectedAvatarId);
   const [muted, setMuted] = useState(false);
@@ -21,38 +31,72 @@ export function AvatarPlayer({ audioBlob, isSpeaking, className }: AvatarPlayerP
   const [frames, setFrames] = useState<string[]>([]);
   const [currentFrame, setCurrentFrame] = useState(0);
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
+  const [avatarMode, setAvatarMode] = useState<"3d" | "2d" | "checking">(
+    "checking",
+  );
 
-  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const frameQueueRef = useRef<string[]>([]);
+  const animFrameRef = useRef<number>(0);
+  const fpsRef = useRef(25);
 
-  // WebRTC hook
-  const {
-    sessionId,
-    connectionState,
-    remoteStream,
-    error: webrtcError,
-    connect: webrtcConnect,
-    disconnect: webrtcDisconnect,
-  } = useWebRtc({
-    onRemoteStream: (stream) => {
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-      }
+  const onFrameRef = useRef<(b64: string) => void>(() => {});
+  const onDoneRef = useRef<() => void>(() => {});
+
+  const wsStream = useAvatarStream({
+    onFrame: (jpegBase64) => {
+      onFrameRef.current(jpegBase64);
+    },
+    onDone: () => {
+      onDoneRef.current();
+    },
+    onError: (err) => {
+      console.warn("[AvatarPlayer] WS error:", err);
     },
   });
 
-  const webrtcActive = connectionState === "connected" && remoteStream !== null;
+  const wsActive = wsStream.connected;
 
-  // Fetch avatar image on mount
+  onFrameRef.current = (b64: string) => {
+    frameQueueRef.current.push(b64);
+  };
+
+  onDoneRef.current = () => {
+    setTimeout(() => {
+      if (frameQueueRef.current.length === 0) {
+        setLoading(false);
+      }
+    }, 500);
+  };
+
   useEffect(() => {
     if (!avatarEnabled) return;
+
+    const checkVrm = async () => {
+      try {
+        const resp = await fetch("/avatar/models/avatar.vrm", {
+          method: "HEAD",
+        });
+        if (resp.ok) {
+          setAvatarMode("3d");
+          return;
+        }
+      } catch {}
+      setAvatarMode("2d");
+    };
+
+    checkVrm();
+
     const fetchAvatar = async () => {
       try {
-        const data = await fetch("/avatar/api/v1/avatars/").then((r) => r.json());
+        const data = await fetch("/avatar/api/v1/avatars/").then((r) =>
+          r.json(),
+        );
         if (data.avatars && data.avatars.length > 0) {
           const avatar =
             data.avatars.find((a: any) => a.id === selectedAvatarId) ||
             data.avatars[0];
-          setAvatarUrl(avatar.image_url);
+          setAvatarUrl(avatar.image_url + "?v=" + Date.now());
         }
       } catch (e) {
         console.error("Failed to fetch avatar", e);
@@ -61,26 +105,6 @@ export function AvatarPlayer({ audioBlob, isSpeaking, className }: AvatarPlayerP
     fetchAvatar();
   }, [avatarEnabled, selectedAvatarId]);
 
-  // Connect WebRTC when avatar is enabled
-  useEffect(() => {
-    if (!avatarEnabled) return;
-
-    const connectWebRtc = async () => {
-      try {
-        await webrtcConnect(selectedAvatarId);
-      } catch (e) {
-        console.error("[WebRTC] Failed to connect:", e);
-      }
-    };
-
-    const timer = setTimeout(connectWebRtc, 1000);
-    return () => {
-      clearTimeout(timer);
-      webrtcDisconnect();
-    };
-  }, [avatarEnabled, selectedAvatarId]);
-
-  // REST animation fallback
   const animateRest = useCallback(
     async (audio: Blob) => {
       setLoading(true);
@@ -95,7 +119,8 @@ export function AvatarPlayer({ audioBlob, isSpeaking, className }: AvatarPlayerP
         const resp = await fetch("/avatar/api/v1/animate/from-audio", {
           method: "POST",
           headers: {
-            "X-Internal-Token": process.env.NEXT_PUBLIC_INTERNAL_TOKEN || "",
+            "X-Internal-Token":
+              process.env.NEXT_PUBLIC_INTERNAL_TOKEN || "",
           },
           body: formData,
         });
@@ -124,69 +149,68 @@ export function AvatarPlayer({ audioBlob, isSpeaking, className }: AvatarPlayerP
     [selectedAvatarId],
   );
 
-  // WebRTC animation
-  const animateWebRtc = useCallback(
-    async (audio: Blob) => {
-      if (!sessionId) return false;
-
-      try {
-        const reader = new FileReader();
-        const base64 = await new Promise<string>((resolve) => {
-          reader.onloadend = () => {
-            const result = reader.result as string;
-            resolve(result.split(",")[1] || result);
-          };
-          reader.readAsDataURL(audio);
-        });
-
-        const resp = await fetch(
-          `/avatar/api/v1/webrtc/sessions/${sessionId}/animate`,
-          {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              "X-Internal-Token": process.env.NEXT_PUBLIC_INTERNAL_TOKEN || "",
-            },
-            body: JSON.stringify({
-              audio_base64: base64,
-              fps: 15,
-              resolution: "256x256",
-            }),
-          },
-        );
-
-        return resp.ok;
-      } catch (e) {
-        console.warn("[WebRTC] Animate error:", e);
-        return false;
-      }
-    },
-    [sessionId],
-  );
-
-  // Trigger animation when audioBlob changes
   useEffect(() => {
+    if (avatarMode !== "2d") return;
     if (audioBlob && isSpeaking) {
-      if (webrtcActive) {
-        animateWebRtc(audioBlob).then((ok) => {
-          if (!ok) animateRest(audioBlob);
+      if (wsActive) {
+        setLoading(true);
+        frameQueueRef.current = [];
+        wsStream.animate(audioBlob).then((ok) => {
+          if (!ok) {
+            setLoading(false);
+            animateRest(audioBlob);
+          }
         });
       } else {
         animateRest(audioBlob);
       }
     }
-  }, [audioBlob, isSpeaking, webrtcActive, animateWebRtc, animateRest]);
+  }, [audioBlob, isSpeaking, wsActive, avatarMode]);
 
-  // Animate frames (REST fallback)
   useEffect(() => {
     if (frames.length <= 1) return;
     let idx = 0;
     const interval = setInterval(() => {
       idx = (idx + 1) % frames.length;
       setCurrentFrame(idx);
-    }, 66); // ~15fps
+    }, 66);
     return () => clearInterval(interval);
   }, [frames]);
+
+  useEffect(() => {
+    if (avatarMode !== "2d") return;
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    let lastDrawTime = 0;
+    const intervalMs = 1000 / fpsRef.current;
+
+    const drawLoop = (time: number) => {
+      if (
+        frameQueueRef.current.length > 0 &&
+        time - lastDrawTime >= intervalMs
+      ) {
+        const b64 = frameQueueRef.current.shift()!;
+        lastDrawTime = time;
+
+        const img = new Image();
+        img.onload = () => {
+          if (canvas.width !== img.width || canvas.height !== img.height) {
+            canvas.width = img.width;
+            canvas.height = img.height;
+          }
+          ctx.drawImage(img, 0, 0);
+        };
+        img.src = `data:image/jpeg;base64,${b64}`;
+      }
+      animFrameRef.current = requestAnimationFrame(drawLoop);
+    };
+
+    animFrameRef.current = requestAnimationFrame(drawLoop);
+    return () => cancelAnimationFrame(animFrameRef.current);
+  }, [wsActive, avatarMode]);
 
   if (!avatarEnabled) {
     return (
@@ -204,10 +228,52 @@ export function AvatarPlayer({ audioBlob, isSpeaking, className }: AvatarPlayerP
     );
   }
 
+  if (avatarMode === "checking") {
+    return (
+      <div
+        className={cn(
+          "flex h-full items-center justify-center bg-gray-100 dark:bg-gray-800",
+          className,
+        )}
+      >
+        <div className="text-center">
+          <div className="mx-auto mb-2 h-20 w-20 rounded-full bg-gray-200 dark:bg-gray-700 animate-pulse" />
+          <p className="text-sm text-gray-500">Loading avatar...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (avatarMode === "3d") {
+    return (
+      <div
+        className={cn(
+          "relative h-full w-full overflow-hidden bg-gray-900",
+          className,
+        )}
+      >
+        <Suspense
+          fallback={
+            <div className="flex h-full items-center justify-center">
+              <div className="text-center">
+                <div className="mx-auto mb-2 h-20 w-20 rounded-full bg-gray-700 animate-pulse" />
+                <p className="text-sm text-gray-400">Loading 3D model...</p>
+              </div>
+            </div>
+          }
+        >
+          <Avatar3DInline audioBlob={audioBlob} isSpeaking={isSpeaking} />
+        </Suspense>
+      </div>
+    );
+  }
+
   const displaySrc =
     frames.length > 0
       ? `data:image/jpeg;base64,${frames[currentFrame]}`
       : avatarUrl;
+
+  const isAnimating = loading || wsStream.streaming;
 
   return (
     <div
@@ -216,42 +282,33 @@ export function AvatarPlayer({ audioBlob, isSpeaking, className }: AvatarPlayerP
         className,
       )}
     >
-      {/* WebRTC video */}
-      <video
-        ref={videoRef}
-        autoPlay
-        playsInline
-        muted={muted}
-        className={cn(
-          "h-full w-full object-contain",
-          webrtcActive ? "block" : "hidden",
-        )}
-      />
+      {displaySrc ? (
+        <img
+          src={displaySrc}
+          alt="Avatar"
+          className="h-full w-full object-contain"
+        />
+      ) : (
+        <div className="flex h-full items-center justify-center">
+          <Video className="h-12 w-12 text-gray-500" />
+        </div>
+      )}
 
-      {/* REST fallback */}
-      {!webrtcActive &&
-        (displaySrc ? (
-          <img
-            src={displaySrc}
-            alt="Avatar"
-            className="h-full w-full object-contain"
-          />
-        ) : (
-          <div className="flex h-full items-center justify-center">
-            {loading || connectionState === "connecting" ? (
-              <Loader2 className="h-8 w-8 animate-spin text-white" />
-            ) : (
-              <Video className="h-12 w-12 text-gray-500" />
-            )}
-          </div>
-        ))}
+      {wsActive && (
+        <canvas
+          ref={canvasRef}
+          className={cn(
+            "absolute inset-0 h-full w-full object-contain",
+            isAnimating ? "block" : "hidden",
+          )}
+        />
+      )}
 
-      {/* Status overlay */}
       <div className="absolute left-3 top-3 flex items-center gap-2 rounded-full bg-black/50 px-3 py-1 text-xs text-white">
-        {webrtcActive ? (
+        {wsActive ? (
           <>
             <Wifi className="h-3 w-3 text-green-400" />
-            <span>WebRTC</span>
+            <span>WebSocket</span>
           </>
         ) : (
           <>
@@ -262,7 +319,7 @@ export function AvatarPlayer({ audioBlob, isSpeaking, className }: AvatarPlayerP
               )}
             />
             <span>
-              {loading
+              {isAnimating
                 ? "Animating..."
                 : isSpeaking
                   ? "Speaking"
@@ -272,14 +329,6 @@ export function AvatarPlayer({ audioBlob, isSpeaking, className }: AvatarPlayerP
         )}
       </div>
 
-      {/* WebRTC error */}
-      {webrtcError && (
-        <div className="absolute top-10 left-3 right-3 rounded bg-yellow-500/80 px-3 py-1 text-xs text-white">
-          WebRTC: {webrtcError} (REST fallback)
-        </div>
-      )}
-
-      {/* Controls */}
       <div className="absolute bottom-3 right-3 flex items-center gap-1">
         <Button
           variant="ghost"
@@ -303,5 +352,71 @@ export function AvatarPlayer({ audioBlob, isSpeaking, className }: AvatarPlayerP
         </Button>
       </div>
     </div>
+  );
+}
+
+function Avatar3DInline({
+  audioBlob,
+  isSpeaking,
+}: {
+  audioBlob?: Blob;
+  isSpeaking?: boolean;
+}) {
+  const [vrmUrl, setVrmUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    setVrmUrl("/avatar/models/avatar.vrm?t=" + Date.now());
+  }, []);
+
+  if (!vrmUrl) return null;
+
+  return (
+    <div className="h-full w-full">
+      <Avatar3DCanvas
+        vrmUrl={vrmUrl}
+        audioBlob={audioBlob}
+        isSpeaking={isSpeaking}
+      />
+    </div>
+  );
+}
+
+function Avatar3DCanvas({
+  vrmUrl,
+  audioBlob,
+  isSpeaking,
+}: {
+  vrmUrl: string;
+  audioBlob?: Blob;
+  isSpeaking?: boolean;
+}) {
+  // Dynamic import to avoid SSR issues
+  const { Canvas } = require("@react-three/fiber");
+  const { OrbitControls, Environment } = require("@react-three/drei");
+  const { VRMLoader } = require("./VRMLoader");
+
+  return (
+    <Canvas
+      camera={{ position: [0, 1.4, 2.5], fov: 40 }}
+      gl={{ antialias: true, alpha: true }}
+      style={{ background: "transparent", width: "100%", height: "100%" }}
+    >
+      <ambientLight intensity={0.7} />
+      <directionalLight position={[1, 1, 1]} intensity={0.8} />
+      <directionalLight position={[-1, 0.5, -1]} intensity={0.3} />
+
+      <VRMLoader vrmUrl={vrmUrl} audioBlob={audioBlob} isSpeaking={isSpeaking} />
+
+      <OrbitControls
+        enablePan={false}
+        enableZoom={false}
+        minPolarAngle={Math.PI / 4}
+        maxPolarAngle={Math.PI / 2}
+        minDistance={1.5}
+        maxDistance={4}
+      />
+
+      <Environment preset="studio" />
+    </Canvas>
   );
 }
