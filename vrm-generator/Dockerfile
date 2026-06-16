@@ -27,7 +27,7 @@ RUN pip install --upgrade setuptools pip \
     && pip install -r requirements.txt || true \
     && pip uninstall torchmcubes -y 2>/dev/null; \
     pip install git+https://github.com/tatsy/torchmcubes.git \
-    && pip install httpx fastapi uvicorn python-multipart
+    && pip install httpx fastapi uvicorn python-multipart onnxruntime
 
 # Pre-download TripoSR model (optional, saves first-request time)
 RUN python -c "from tsr.system import TSR; TSR.from_pretrained('stabilityai/TripoSR')" || true

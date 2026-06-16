@@ -32,6 +32,7 @@ BLENDER_PATH = os.environ.get("BLENDER_PATH", "/opt/blender/blender")
 OUTPUT_DIR = Path(os.environ.get("OUTPUT_DIR", "/workspace/output"))
 CACHE_DIR = Path(os.environ.get("CACHE_DIR", "/workspace/cache"))
 AVATAR_SERVICE_URL = os.environ.get("AVATAR_SERVICE_URL", "http://avatar-service:8001")
+OLLAMA_URL = os.environ.get("OLLAMA_URL", "http://llm-service:11434")
 INTERNAL_TOKEN = os.environ.get("INTERNAL_SERVICE_TOKEN", "")
 
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
@@ -39,6 +40,35 @@ CACHE_DIR.mkdir(parents=True, exist_ok=True)
 
 # Job storage
 jobs: dict[str, dict] = {}
+
+
+async def _unload_ollama():
+    """Unload Ollama model to free GPU memory for TripoSR."""
+    try:
+        async with httpx.AsyncClient(timeout=10) as client:
+            resp = await client.get(f"{OLLAMA_URL}/api/ps")
+            if resp.status_code == 200:
+                data = resp.json()
+                models = data.get("models", [])
+                if models:
+                    for m in models:
+                        name = m.get("name", "")
+                        if name:
+                            await client.post(f"{OLLAMA_URL}/api/generate", json={"model": name, "keep_alive": 0})
+                            print(f"[VRM] Unloaded Ollama model: {name}")
+                    await asyncio.sleep(3)
+    except Exception as e:
+        print(f"[VRM] Warning: could not unload Ollama: {e}")
+
+
+async def _reload_ollama():
+    """Reload Ollama model after generation."""
+    try:
+        async with httpx.AsyncClient(timeout=30) as client:
+            await client.post(f"{OLLAMA_URL}/api/generate", json={"model": "consultant-uk", "keep_alive": -1})
+            print("[VRM] Reloaded Ollama model")
+    except Exception as e:
+        print(f"[VRM] Warning: could not reload Ollama: {e}")
 
 
 @app.get("/health")
@@ -87,6 +117,11 @@ async def generate_vrm(
     photo_path.write_bytes(photo_data)
 
     try:
+        # Step 0: Unload Ollama to free GPU memory
+        jobs[job_id]["progress"] = 5
+        jobs[job_id]["step"] = "freeing_gpu"
+        await _unload_ollama()
+
         # Step 1: TripoSR → GLB
         jobs[job_id]["progress"] = 10
         jobs[job_id]["step"] = "triosr"
@@ -128,11 +163,16 @@ async def generate_vrm(
         jobs[job_id]["result"] = result
         jobs[job_id]["vrm_url"] = result.get("preview_url")
 
+        # Reload Ollama model
+        await _reload_ollama()
+
         return {"job_id": job_id, "status": "completed", "avatar": result}
 
     except Exception as e:
         jobs[job_id]["status"] = "failed"
         jobs[job_id]["error"] = str(e)
+        # Reload Ollama even on failure
+        await _reload_ollama()
         raise HTTPException(500, f"Generation failed: {e}")
 
 
@@ -160,6 +200,7 @@ async def _run_triposr(
         "--model-save-format", "glb",
         "--mc-resolution", str(mc_resolution),
         "--device", "cuda:0",
+        "--chunk-size", "4096",
     ]
 
     if bake_texture:
