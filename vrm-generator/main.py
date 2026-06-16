@@ -194,6 +194,7 @@ async def _run_triposr(
 ) -> Optional[Path]:
     """Run TripoSR CLI to generate GLB from photo."""
     cmd = [
+        "xvfb-run", "-a",
         "python", "run.py",
         str(photo_path),
         "--output-dir", str(output_dir),
@@ -209,6 +210,7 @@ async def _run_triposr(
     env = os.environ.copy()
     env["HF_HOME"] = str(CACHE_DIR / "huggingface")
     env["TORCH_HOME"] = str(CACHE_DIR / "torch")
+    env["DISPLAY"] = ":99"
 
     proc = await asyncio.create_subprocess_exec(
         *cmd,
@@ -219,8 +221,15 @@ async def _run_triposr(
     )
     stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=300)
 
+    stdout_text = stdout.decode()[-1000:] if stdout else ""
+    stderr_text = stderr.decode()[-1000:] if stderr else ""
+
+    print(f"[VRM] TripoSR returncode={proc.returncode}")
+    print(f"[VRM] TripoSR stdout: {stdout_text}")
+    print(f"[VRM] TripoSR stderr: {stderr_text}")
+
     if proc.returncode != 0:
-        raise Exception(f"TripoSR failed: {stderr.decode()[-500:]}")
+        raise Exception(f"TripoSR failed (rc={proc.returncode}): {stderr_text[-500:] or stdout_text[-500:]}")
 
     # Find the generated GLB file
     for f in output_dir.rglob("*.glb"):
@@ -235,7 +244,7 @@ async def _run_triposr(
 
 async def _run_blender_glb_to_vrm(glb_path: Path, vrm_path: Path):
     """Run Blender headless to convert GLB to VRM."""
-    script_path = Path(__file__).parent.parent / "scripts" / "glb_to_vrm.py"
+    script_path = Path(__file__).parent / "scripts" / "glb_to_vrm.py"
 
     cmd = [
         BLENDER_PATH, "-b",

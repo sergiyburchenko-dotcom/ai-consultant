@@ -10,6 +10,7 @@ import urllib.request
 
 def setup_vrm_addon():
     """Install and enable VRM Add-on for Blender."""
+    import bpy
     addon_dir = os.path.expanduser("~/.blender_addons")
     os.makedirs(addon_dir, exist_ok=True)
     addon_zip = os.path.join(addon_dir, "VRM_Addon_for_Blender-release.zip")
@@ -23,7 +24,6 @@ def setup_vrm_addon():
         urllib.request.urlretrieve(url, addon_zip)
         print("[VRM] Downloaded.")
 
-    import bpy
     bpy.ops.preferences.addon_install(overwrite=True, filepath=addon_zip)
     bpy.ops.preferences.addon_enable(module="VRM_Addon_for_Blender-release")
     bpy.ops.wm.save_userpref()
@@ -33,9 +33,6 @@ def setup_vrm_addon():
 def glb_to_vrm(glb_path: str, vrm_path: str):
     """Convert GLB file to VRM format."""
     import bpy
-
-    # Clear scene
-    bpy.ops.wm.read_factory_settings(use_empty=True)
 
     # Import GLB
     print(f"[VRM] Importing GLB: {glb_path}")
@@ -47,9 +44,18 @@ def glb_to_vrm(glb_path: str, vrm_path: str):
 
     print(f"[VRM] Imported {len(bpy.data.objects)} objects")
 
-    # Export as VRM
+    # Export as VRM 0.x
     print(f"[VRM] Exporting VRM: {vrm_path}")
-    bpy.ops.export_scene.vrm(filepath=vrm_path)
+    try:
+        bpy.ops.export_scene.vrm(
+            filepath=vrm_path,
+            export_invisibles=False,
+            export_only_selections=False,
+        )
+    except TypeError as e:
+        # Fallback: try without extra params
+        print(f"[VRM] Retrying export without params: {e}")
+        bpy.ops.export_scene.vrm(filepath=vrm_path)
 
     if not os.path.exists(vrm_path):
         raise RuntimeError(f"VRM file not created: {vrm_path}")
