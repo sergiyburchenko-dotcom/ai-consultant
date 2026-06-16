@@ -443,12 +443,14 @@ function Avatar3DCanvas({
 }) {
   // Dynamic import to avoid SSR issues
   const { Canvas } = require("@react-three/fiber");
-  const { OrbitControls } = require("@react-three/drei");
+  const { OrbitControls, Environment } = require("@react-three/drei");
   const { useAvatarAudio } = require("@/hooks/useAvatarAudio");
-  const { PhotoAvatar } = require("./PhotoAvatar");
+  const { useLipSync } = require("@/hooks/useLipSync");
+  const { VRMAvatar } = require("./VRMAvatar");
 
-  function Scene({ audioBlob, isSpeaking, muted }: { audioBlob?: Blob; isSpeaking?: boolean; muted: boolean }) {
+  function Scene({ vrmUrl, audioBlob, isSpeaking, muted }: { vrmUrl: string; audioBlob?: Blob; isSpeaking?: boolean; muted: boolean }) {
     const { analyserNode, play, stop, isPlaying } = useAvatarAudio();
+    const lipSyncData = useLipSync({ analyserNode, enabled: isPlaying });
 
     useEffect(() => {
       if (audioBlob && isSpeaking) {
@@ -474,14 +476,16 @@ function Avatar3DCanvas({
 
     return (
       <>
-        <ambientLight intensity={1.2} />
-        <directionalLight position={[2, 2, 3]} intensity={1} />
-        <directionalLight position={[-1, 0.5, -1]} intensity={0.4} />
+        <ambientLight intensity={0.7} />
+        <directionalLight position={[1, 1, 1]} intensity={0.8} />
+        <directionalLight position={[-1, 0.5, -1]} intensity={0.3} />
 
-        <PhotoAvatar
-          photoUrl="/einstein.jpg"
-          analyserNode={analyserNode}
-          isSpeaking={isPlaying}
+        <VRMAvatar
+          url={vrmUrl}
+          lipSyncData={lipSyncData}
+          blink={true}
+          onLoaded={() => console.log("[Avatar3D] VRM loaded")}
+          onError={(e) => console.error("[Avatar3D] VRM error:", e)}
         />
 
         <OrbitControls
@@ -492,17 +496,19 @@ function Avatar3DCanvas({
           minPolarAngle={Math.PI / 3}
           maxPolarAngle={Math.PI / 1.8}
         />
+
+        <Environment preset="studio" />
       </>
     );
   }
 
   return (
     <Canvas
-      camera={{ position: [0, 0, 2.5], fov: 40 }}
+      camera={{ position: [0, 1.4, 2.5], fov: 40 }}
       gl={{ antialias: true, alpha: true }}
       style={{ background: "transparent", width: "100%", height: "100%" }}
     >
-      <Scene audioBlob={audioBlob} isSpeaking={isSpeaking} muted={muted} />
+      <Scene vrmUrl={vrmUrl} audioBlob={audioBlob} isSpeaking={isSpeaking} muted={muted} />
     </Canvas>
   );
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Trash2, Box, User, Plus } from "lucide-react";
+import { Trash2, Box, Plus } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { useSettingsStore } from "@/lib/store/settings";
 import { useVRMAvatars, VRMAvatar } from "@/hooks/useVRMAvatars";
@@ -35,8 +35,6 @@ export function AvatarSelector({ className }: AvatarSelectorProps) {
       .then((d) => setAvatars2D(d.avatars || []))
       .catch(() => {});
   }, [fetchVRMs]);
-
-  const isVRMSelected = selectedAvatarId.startsWith("vrm:");
 
   return (
     <div className={cn("space-y-4", className)}>
