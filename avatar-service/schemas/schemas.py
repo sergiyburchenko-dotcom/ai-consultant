@@ -100,3 +100,34 @@ class WebRTCIceCandidate(BaseSchema):
     sdpMid: Optional[str] = None
     sdpMLineIndex: Optional[int] = None
     usernameFragment: Optional[str] = None
+
+
+class VRMAvatarInfo(BaseSchema):
+    """VRM 3D avatar information."""
+
+    id: str
+    name: str
+    description: Optional[str] = None
+    filename: str
+    size_bytes: int
+    created_at: Optional[str] = None
+    preview_url: Optional[str] = None
+
+
+class VRMAvatarList(BaseSchema):
+    """List of VRM avatars."""
+
+    avatars: List[VRMAvatarInfo]
+    total: int
+
+
+class VRMUploadResponse(BaseSchema):
+    """Response after VRM upload."""
+
+    id: str
+    name: str
+    description: Optional[str] = None
+    filename: str
+    size_bytes: int
+    created_at: Optional[str] = None
+    preview_url: Optional[str] = None

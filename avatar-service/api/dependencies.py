@@ -6,6 +6,7 @@ from fastapi import Depends, Header, HTTPException, status
 from core.config import settings
 from core.logging import get_logger
 from services.avatar_manager import avatar_manager
+from services.vrm_manager import vrm_manager
 from services.audio2video_pipeline import audio2video_pipeline
 from services.webrtc_streamer import webrtc_streamer
 
@@ -46,3 +47,8 @@ async def get_webrtc_streamer():
     if not webrtc_streamer._initialized:
         await webrtc_streamer.initialize()
     return webrtc_streamer
+
+
+async def get_vrm_manager():
+    """Get the VRM manager."""
+    return vrm_manager

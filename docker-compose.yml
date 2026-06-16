@@ -83,6 +83,8 @@ services:
     build:
       context: ./frontend
       dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_INTERNAL_TOKEN: ${NEXT_PUBLIC_INTERNAL_TOKEN:-6277942464a91f94b34a88bbd58bb8689cb70b6c26e4dfa6f482dd9825df82af}
     container_name: ai-consultant-frontend
     ports:
       - "3000:3000"
@@ -524,7 +526,7 @@ services:
       - DEVICE=cuda
     volumes:
       - avatar-models:/app/models
-      - ./avatar-service/assets:/app/assets:ro
+      - ./avatar-service/assets:/app/assets
     ports:
       - "8001:8001"
     networks:

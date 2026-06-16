@@ -31,6 +31,7 @@ export function AvatarPlayer({
   const [frames, setFrames] = useState<string[]>([]);
   const [currentFrame, setCurrentFrame] = useState(0);
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
+  const [vrmUrl, setVrmUrl] = useState<string | null>(null);
   const [avatarMode, setAvatarMode] = useState<"3d" | "2d" | "checking">(
     "checking",
   );
@@ -72,12 +73,20 @@ export function AvatarPlayer({
   useEffect(() => {
     if (!avatarEnabled) return;
 
+    const isVRM = selectedAvatarId.startsWith("vrm:");
+
+    if (isVRM) {
+      const vrmId = selectedAvatarId.replace("vrm:", "");
+      setVrmUrl(`/avatar/api/v1/avatars/vrm/${vrmId}/file`);
+      setAvatarMode("3d");
+      return;
+    }
+
     const checkVrm = async () => {
       try {
-        const resp = await fetch("/models/avatar.vrm", {
-          method: "HEAD",
-        });
+        const resp = await fetch("/models/avatar.vrm", { method: "HEAD" });
         if (resp.ok) {
+          setVrmUrl("/models/avatar.vrm");
           setAvatarMode("3d");
           return;
         }
@@ -263,7 +272,7 @@ export function AvatarPlayer({
             </div>
           }
         >
-          <Avatar3DInline audioBlob={audioBlob} isSpeaking={isSpeaking} muted={muted} />
+          <Avatar3DInline vrmUrl={vrmUrl!} audioBlob={audioBlob} isSpeaking={isSpeaking} muted={muted} />
         </Suspense>
 
         <div className="absolute bottom-3 right-3 flex items-center gap-1 z-10">
@@ -399,22 +408,16 @@ export function AvatarPlayer({
 }
 
 function Avatar3DInline({
+  vrmUrl,
   audioBlob,
   isSpeaking,
   muted,
 }: {
+  vrmUrl: string;
   audioBlob?: Blob;
   isSpeaking?: boolean;
   muted: boolean;
 }) {
-  const [vrmUrl, setVrmUrl] = useState<string | null>(null);
-
-  useEffect(() => {
-    setVrmUrl("/models/avatar.vrm?t=" + Date.now());
-  }, []);
-
-  if (!vrmUrl) return null;
-
   return (
     <div className="h-full w-full">
       <Avatar3DCanvas
