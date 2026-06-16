@@ -41,6 +41,10 @@ volumes:
     name: prometheus-data
   grafana-data:
     name: grafana-data
+  vrm-generator-cache:
+    name: vrm-generator-cache
+  vrm-generator-output:
+    name: vrm-generator-output
 
 # ============================================
 # Services
@@ -547,6 +551,49 @@ services:
               capabilities: [gpu]
         limits:
           memory: 6G
+
+  # ========================================
+  # VRM Generator (TripoSR + Blender)
+  # ========================================
+  vrm-generator:
+    build:
+      context: ./vrm-generator
+      dockerfile: Dockerfile
+    container_name: ai-consultant-vrm-generator
+    runtime: nvidia
+    env_file: .env
+    environment:
+      - NVIDIA_VISIBLE_DEVICES=all
+      - TRIPOSR_DIR=/workspace/TripoSR
+      - BLENDER_PATH=/opt/blender/blender
+      - OUTPUT_DIR=/workspace/output
+      - CACHE_DIR=/workspace/cache
+      - AVATAR_SERVICE_URL=http://avatar-service:8001
+      - INTERNAL_SERVICE_TOKEN=${INTERNAL_SERVICE_TOKEN}
+      - HF_HOME=/workspace/cache/huggingface
+    volumes:
+      - vrm-generator-cache:/workspace/cache
+      - vrm-generator-output:/workspace/output
+    ports:
+      - "8010:8010"
+    networks:
+      - agent-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8010/health"]
+      interval: 60s
+      timeout: 15s
+      retries: 3
+      start_period: 120s
+    restart: unless-stopped
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+        limits:
+          memory: 8G
 
   # ========================================
   # Vector Database (ChromaDB)

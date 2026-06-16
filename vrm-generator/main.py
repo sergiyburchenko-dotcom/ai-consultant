@@ -1,0 +1,237 @@
+"""VRM Generator Service — Photo → 3D VRM avatar.
+
+Pipeline:
+  Photo → TripoSR (GLB) → Blender headless (VRM) → stored in avatar-service
+"""
+import asyncio
+import os
+import subprocess
+import tempfile
+import time
+import uuid
+from pathlib import Path
+from typing import Optional
+
+import httpx
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.responses import FileResponse
+from fastapi.middleware.cors import CORSMiddleware
+
+app = FastAPI(title="VRM Generator", version="1.0.0")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# Config
+TRIPOSR_DIR = os.environ.get("TRIPOSR_DIR", "/workspace/TripoSR")
+BLENDER_PATH = os.environ.get("BLENDER_PATH", "/opt/blender/blender")
+OUTPUT_DIR = Path(os.environ.get("OUTPUT_DIR", "/workspace/output"))
+CACHE_DIR = Path(os.environ.get("CACHE_DIR", "/workspace/cache"))
+AVATAR_SERVICE_URL = os.environ.get("AVATAR_SERVICE_URL", "http://avatar-service:8001")
+INTERNAL_TOKEN = os.environ.get("INTERNAL_SERVICE_TOKEN", "")
+
+OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+CACHE_DIR.mkdir(parents=True, exist_ok=True)
+
+# Job storage
+jobs: dict[str, dict] = {}
+
+
+@app.get("/health")
+async def health():
+    return {"status": "ok", "service": "vrm-generator"}
+
+
+@app.post("/generate")
+async def generate_vrm(
+    photo: UploadFile = File(...),
+    name: str = Form(...),
+    description: str = Form(""),
+    mc_resolution: int = Form(256),
+    bake_texture: bool = Form(True),
+    texture_resolution: int = Form(512),
+):
+    """Generate VRM avatar from a photo.
+
+    1. Receives photo
+    2. Runs TripoSR → GLB
+    3. Runs Blender headless → VRM
+    4. Uploads VRM to avatar-service
+    """
+    # Validate input
+    if not photo.content_type or not photo.content_type.startswith("image/"):
+        raise HTTPException(400, "File must be an image")
+
+    photo_data = await photo.read()
+    if len(photo_data) > 20 * 1024 * 1024:
+        raise HTTPException(413, "Image too large (max 20MB)")
+
+    job_id = str(uuid.uuid4())[:8]
+    jobs[job_id] = {"status": "processing", "progress": 0, "started_at": time.time()}
+
+    # Save photo to temp file
+    job_dir = OUTPUT_DIR / job_id
+    job_dir.mkdir(parents=True, exist_ok=True)
+
+    ext = "png"
+    if photo.content_type == "image/jpeg":
+        ext = "jpg"
+    elif photo.content_type == "image/webp":
+        ext = "webp"
+
+    photo_path = job_dir / f"input.{ext}"
+    photo_path.write_bytes(photo_data)
+
+    try:
+        # Step 1: TripoSR → GLB
+        jobs[job_id]["progress"] = 10
+        jobs[job_id]["step"] = "triosr"
+
+        glb_path = await _run_triposr(
+            photo_path=photo_path,
+            output_dir=job_dir,
+            mc_resolution=mc_resolution,
+            bake_texture=bake_texture,
+            texture_resolution=texture_resolution,
+        )
+
+        if not glb_path or not glb_path.exists():
+            raise Exception("TripoSR failed to generate GLB")
+
+        jobs[job_id]["progress"] = 60
+        jobs[job_id]["step"] = "blender"
+
+        # Step 2: Blender GLB → VRM
+        vrm_path = job_dir / f"{name.lower().replace(' ', '_')}.vrm"
+        await _run_blender_glb_to_vrm(glb_path, vrm_path)
+
+        if not vrm_path.exists():
+            raise Exception("Blender failed to convert GLB to VRM")
+
+        jobs[job_id]["progress"] = 90
+        jobs[job_id]["step"] = "uploading"
+
+        # Step 3: Upload VRM to avatar-service
+        vrm_data = vrm_path.read_bytes()
+        result = await _upload_vrm_to_avatar_service(
+            name=name,
+            description=description,
+            vrm_data=vrm_data,
+        )
+
+        jobs[job_id]["progress"] = 100
+        jobs[job_id]["status"] = "completed"
+        jobs[job_id]["result"] = result
+        jobs[job_id]["vrm_url"] = result.get("preview_url")
+
+        return {"job_id": job_id, "status": "completed", "avatar": result}
+
+    except Exception as e:
+        jobs[job_id]["status"] = "failed"
+        jobs[job_id]["error"] = str(e)
+        raise HTTPException(500, f"Generation failed: {e}")
+
+
+@app.get("/jobs/{job_id}")
+async def get_job(job_id: str):
+    """Check job status."""
+    job = jobs.get(job_id)
+    if not job:
+        raise HTTPException(404, "Job not found")
+    return {"job_id": job_id, **job}
+
+
+async def _run_triposr(
+    photo_path: Path,
+    output_dir: Path,
+    mc_resolution: int = 256,
+    bake_texture: bool = True,
+    texture_resolution: int = 512,
+) -> Optional[Path]:
+    """Run TripoSR CLI to generate GLB from photo."""
+    cmd = [
+        "python", "run.py",
+        str(photo_path),
+        "--output-dir", str(output_dir),
+        "--model-save-format", "glb",
+        "--mc-resolution", str(mc_resolution),
+        "--device", "cuda:0",
+    ]
+
+    if bake_texture:
+        cmd.extend(["--bake-texture", "--texture-resolution", str(texture_resolution)])
+
+    env = os.environ.copy()
+    env["HF_HOME"] = str(CACHE_DIR / "huggingface")
+    env["TORCH_HOME"] = str(CACHE_DIR / "torch")
+
+    proc = await asyncio.create_subprocess_exec(
+        *cmd,
+        cwd=TRIPOSR_DIR,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE,
+        env=env,
+    )
+    stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=300)
+
+    if proc.returncode != 0:
+        raise Exception(f"TripoSR failed: {stderr.decode()[-500:]}")
+
+    # Find the generated GLB file
+    for f in output_dir.rglob("*.glb"):
+        return f
+
+    # Also check for mesh.glb in subdirectories
+    for f in output_dir.rglob("mesh.glb"):
+        return f
+
+    raise Exception("No GLB file found in output")
+
+
+async def _run_blender_glb_to_vrm(glb_path: Path, vrm_path: Path):
+    """Run Blender headless to convert GLB to VRM."""
+    script_path = Path(__file__).parent.parent / "scripts" / "glb_to_vrm.py"
+
+    cmd = [
+        BLENDER_PATH, "-b",
+        "-P", str(script_path),
+        "--", str(glb_path), str(vrm_path),
+    ]
+
+    proc = await asyncio.create_subprocess_exec(
+        *cmd,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE,
+    )
+    stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=120)
+
+    if proc.returncode != 0:
+        raise Exception(f"Blender GLB→VRM failed: {stderr.decode()[-500:]}")
+
+
+async def _upload_vrm_to_avatar_service(
+    name: str,
+    description: str,
+    vrm_data: bytes,
+) -> dict:
+    """Upload generated VRM to avatar-service."""
+    url = f"{AVATAR_SERVICE_URL}/api/v1/avatars/vrm/upload"
+
+    async with httpx.AsyncClient(timeout=60) as client:
+        resp = await client.post(
+            url,
+            data={"name": name, "description": description},
+            files={"file": ("avatar.vrm", vrm_data, "model/gltf-binary")},
+            headers={"X-Internal-Token": INTERNAL_TOKEN},
+        )
+        resp.raise_for_status()
+        return resp.json()
+
+
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run(app, host="0.0.0.0", port=8010)

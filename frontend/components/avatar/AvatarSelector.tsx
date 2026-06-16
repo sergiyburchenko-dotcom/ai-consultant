@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { useSettingsStore } from "@/lib/store/settings";
 import { useVRMAvatars, VRMAvatar } from "@/hooks/useVRMAvatars";
 import { VRMUploader } from "./VRMUploader";
+import { PhotoToVRM } from "./PhotoToVRM";
 import { cn } from "@/lib/utils";
 
 interface AvatarSelectorProps {
@@ -22,6 +23,7 @@ interface Avatar2D {
 export function AvatarSelector({ className }: AvatarSelectorProps) {
   const [avatars2D, setAvatars2D] = useState<Avatar2D[]>([]);
   const [showUploader, setShowUploader] = useState(false);
+  const [vrmTab, setVrmTab] = useState<"upload" | "generate">("upload");
   const selectedAvatarId = useSettingsStore((s) => s.selectedAvatarId);
   const setSelectedAvatar = useSettingsStore((s) => s.setSelectedAvatar);
   const { vrms, loading, fetchVRMs, uploadVRM, deleteVRM } = useVRMAvatars();
@@ -76,13 +78,49 @@ export function AvatarSelector({ className }: AvatarSelectorProps) {
       </div>
 
       {showUploader && (
-        <VRMUploader
-          onUpload={async (name, file, desc) => {
-            const result = await uploadVRM(name, file, desc);
-            if (result) setShowUploader(false);
-          }}
-          loading={loading}
-        />
+        <div className="space-y-3">
+          <div className="flex gap-1 rounded-lg bg-gray-100 p-1 dark:bg-gray-800">
+            <button
+              onClick={() => setVrmTab("upload")}
+              className={cn(
+                "flex-1 rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
+                vrmTab === "upload"
+                  ? "bg-white shadow dark:bg-gray-700"
+                  : "text-gray-600 dark:text-gray-400",
+              )}
+            >
+              Завантажити .vrm
+            </button>
+            <button
+              onClick={() => setVrmTab("generate")}
+              className={cn(
+                "flex-1 rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
+                vrmTab === "generate"
+                  ? "bg-white shadow dark:bg-gray-700"
+                  : "text-gray-600 dark:text-gray-400",
+              )}
+            >
+              Згенерувати з фото
+            </button>
+          </div>
+
+          {vrmTab === "upload" ? (
+            <VRMUploader
+              onUpload={async (name, file, desc) => {
+                const result = await uploadVRM(name, file, desc);
+                if (result) setShowUploader(false);
+              }}
+              loading={loading}
+            />
+          ) : (
+            <PhotoToVRM
+              onGenerated={() => {
+                fetchVRMs();
+                setShowUploader(false);
+              }}
+            />
+          )}
+        </div>
       )}
 
       {vrms.length === 0 && !showUploader && (
