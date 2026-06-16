@@ -2,17 +2,24 @@
   "annotations": { "list": [] },
   "editable": true,
   "fiscalYearStartMonth": 0,
-  "graphTooltip": 0,
+  "graphTooltip": 1,
   "id": null,
   "links": [],
   "panels": [
     {
+      "collapsed": false,
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 0 },
+      "id": 100,
+      "title": "System Overview",
+      "type": "row"
+    },
+    {
       "title": "Service Health",
       "type": "stat",
-      "gridPos": { "h": 4, "w": 24, "x": 0, "y": 0 },
+      "gridPos": { "h": 3, "w": 24, "x": 0, "y": 1 },
       "targets": [
         {
-          "expr": "up{job=~\"backend|llm-service|stt-service|tts-service|avatar-service|orchestrator|node-exporter|nvidia-gpu-exporter|cadvisor|redis-exporter|postgres-exporter|nginx-exporter\"}",
+          "expr": "up{job=~\"node-exporter|nvidia-gpu-exporter|cadvisor|redis-exporter|postgres-exporter|nginx-exporter|avatar-service|prometheus\"}",
           "legendFormat": "{{job}}",
           "refId": "A"
         }
@@ -23,18 +30,108 @@
             { "options": { "0": { "text": "DOWN", "color": "red" }, "1": { "text": "UP", "color": "green" } }, "type": "value" }
           ],
           "thresholds": { "steps": [{ "color": "red", "value": null }, { "color": "green", "value": 1 }] }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "title": "Uptime",
+      "type": "stat",
+      "gridPos": { "h": 3, "w": 6, "x": 0, "y": 4 },
+      "targets": [
+        {
+          "expr": "(time() - node_boot_time_seconds) / 86400",
+          "legendFormat": "",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "d",
+          "decimals": 1,
+          "thresholds": { "steps": [{ "color": "green", "value": null }] }
+        }
+      }
+    },
+    {
+      "title": "CPU Cores",
+      "type": "stat",
+      "gridPos": { "h": 3, "w": 6, "x": 6, "y": 4 },
+      "targets": [
+        {
+          "expr": "count(count by (cpu) (node_cpu_seconds_total{mode=\"idle\"}))",
+          "legendFormat": "",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": { "steps": [{ "color": "blue", "value": null }] }
+        }
+      }
+    },
+    {
+      "title": "Total RAM",
+      "type": "stat",
+      "gridPos": { "h": 3, "w": 6, "x": 12, "y": 4 },
+      "targets": [
+        {
+          "expr": "node_memory_MemTotal_bytes / (1024^3)",
+          "legendFormat": "",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "GB",
+          "decimals": 1,
+          "thresholds": { "steps": [{ "color": "blue", "value": null }] }
+        }
+      }
+    },
+    {
+      "title": "Disk Total",
+      "type": "stat",
+      "gridPos": { "h": 3, "w": 6, "x": 18, "y": 4 },
+      "targets": [
+        {
+          "expr": "node_filesystem_size_bytes{mountpoint=\"/\",fstype!~\"tmpfs|overlay\"} / (1024^3)",
+          "legendFormat": "",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "GB",
+          "decimals": 0,
+          "thresholds": { "steps": [{ "color": "blue", "value": null }] }
         }
       }
     },
     {
       "title": "CPU Usage",
       "type": "timeseries",
-      "gridPos": { "h": 8, "w": 8, "x": 0, "y": 4 },
+      "gridPos": { "h": 8, "w": 8, "x": 0, "y": 7 },
       "targets": [
         {
-          "expr": "100 - (avg by(instance) (rate(node_cpu_seconds_total{mode=\"idle\"}[5m])) * 100)",
-          "legendFormat": "CPU %",
+          "expr": "100 - (avg(rate(node_cpu_seconds_total{mode=\"idle\"}[5m])) * 100)",
+          "legendFormat": "Total",
           "refId": "A"
+        },
+        {
+          "expr": "avg(rate(node_cpu_seconds_total{mode=\"user\"}[5m])) * 100",
+          "legendFormat": "User",
+          "refId": "B"
+        },
+        {
+          "expr": "avg(rate(node_cpu_seconds_total{mode=\"system\"}[5m])) * 100",
+          "legendFormat": "System",
+          "refId": "C"
+        },
+        {
+          "expr": "avg(rate(node_cpu_seconds_total{mode=\"iowait\"}[5m])) * 100",
+          "legendFormat": "IO Wait",
+          "refId": "D"
         }
       ],
       "fieldConfig": {
@@ -42,19 +139,30 @@
           "unit": "percent",
           "min": 0,
           "max": 100,
-          "thresholds": { "steps": [{ "color": "green", "value": null }, { "color": "yellow", "value": 70 }, { "color": "red", "value": 85 }] }
+          "thresholds": { "steps": [{ "color": "green", "value": null }, { "color": "yellow", "value": 70 }, { "color": "red", "value": 85 }] },
+          "custom": { "fillOpacity": 15, "lineWidth": 2 }
         }
       }
     },
     {
       "title": "Memory Usage",
       "type": "timeseries",
-      "gridPos": { "h": 8, "w": 8, "x": 8, "y": 4 },
+      "gridPos": { "h": 8, "w": 8, "x": 8, "y": 7 },
       "targets": [
         {
-          "expr": "(1 - (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)) * 100",
-          "legendFormat": "Memory %",
+          "expr": "(1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes) * 100",
+          "legendFormat": "Used %",
           "refId": "A"
+        },
+        {
+          "expr": "(node_memory_Buffers_bytes / node_memory_MemTotal_bytes) * 100",
+          "legendFormat": "Buffers %",
+          "refId": "B"
+        },
+        {
+          "expr": "(node_memory_Cached_bytes / node_memory_MemTotal_bytes) * 100",
+          "legendFormat": "Cached %",
+          "refId": "C"
         }
       ],
       "fieldConfig": {
@@ -62,17 +170,18 @@
           "unit": "percent",
           "min": 0,
           "max": 100,
-          "thresholds": { "steps": [{ "color": "green", "value": null }, { "color": "yellow", "value": 70 }, { "color": "red", "value": 90 }] }
+          "thresholds": { "steps": [{ "color": "green", "value": null }, { "color": "yellow", "value": 70 }, { "color": "red", "value": 90 }] },
+          "custom": { "fillOpacity": 15, "lineWidth": 2 }
         }
       }
     },
     {
       "title": "Disk Usage",
-      "type": "timeseries",
-      "gridPos": { "h": 8, "w": 8, "x": 16, "y": 4 },
+      "type": "gauge",
+      "gridPos": { "h": 8, "w": 8, "x": 16, "y": 7 },
       "targets": [
         {
-          "expr": "(1 - (node_filesystem_avail_bytes{fstype!~\"tmpfs|overlay\"} / node_filesystem_size_bytes{fstype!~\"tmpfs|overlay\"})) * 100",
+          "expr": "(1 - node_filesystem_avail_bytes{fstype!~\"tmpfs|overlay\",mountpoint!~\"/run/*|/var/lib/docker/*\"} / node_filesystem_size_bytes{fstype!~\"tmpfs|overlay\",mountpoint!~\"/run/*|/var/lib/docker/*\"}) * 100",
           "legendFormat": "{{mountpoint}}",
           "refId": "A"
         }
@@ -87,51 +196,75 @@
       }
     },
     {
-      "title": "GPU Memory Used",
-      "type": "gauge",
-      "gridPos": { "h": 8, "w": 8, "x": 0, "y": 12 },
-      "targets": [
-        {
-          "expr": "DCGM_FI_DEV_FB_USED",
-          "legendFormat": "Used MB",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "decmbytes",
-          "min": 0,
-          "thresholds": { "steps": [{ "color": "green", "value": null }, { "color": "yellow", "value": 7000 }, { "color": "red", "value": 9000 }] }
-        }
-      }
+      "collapsed": false,
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 15 },
+      "id": 101,
+      "title": "GPU",
+      "type": "row"
     },
     {
       "title": "GPU Utilization",
       "type": "timeseries",
-      "gridPos": { "h": 8, "w": 8, "x": 8, "y": 12 },
+      "gridPos": { "h": 7, "w": 8, "x": 0, "y": 16 },
       "targets": [
         {
           "expr": "DCGM_FI_DEV_GPU_UTIL",
-          "legendFormat": "GPU Util %",
+          "legendFormat": "GPU %",
           "refId": "A"
+        },
+        {
+          "expr": "DCGM_FI_DEV_DEC_UTIL",
+          "legendFormat": "Decoder %",
+          "refId": "B"
+        },
+        {
+          "expr": "DCGM_FI_DEV_ENC_UTIL",
+          "legendFormat": "Encoder %",
+          "refId": "C"
         }
       ],
       "fieldConfig": {
         "defaults": {
           "unit": "percent",
           "min": 0,
-          "max": 100
+          "max": 100,
+          "custom": { "fillOpacity": 20, "lineWidth": 2 }
+        }
+      }
+    },
+    {
+      "title": "GPU Memory",
+      "type": "gauge",
+      "gridPos": { "h": 7, "w": 8, "x": 8, "y": 16 },
+      "targets": [
+        {
+          "expr": "DCGM_FI_DEV_FB_USED",
+          "legendFormat": "Used {{unit}}",
+          "refId": "A"
+        },
+        {
+          "expr": "DCGM_FI_DEV_FB_FREE",
+          "legendFormat": "Free {{unit}}",
+          "refId": "B"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "Mbytes",
+          "min": 0,
+          "max": 12000,
+          "thresholds": { "steps": [{ "color": "green", "value": null }, { "color": "yellow", "value": 8000 }, { "color": "red", "value": 10000 }] }
         }
       }
     },
     {
       "title": "GPU Temperature",
       "type": "gauge",
-      "gridPos": { "h": 8, "w": 8, "x": 16, "y": 12 },
+      "gridPos": { "h": 7, "w": 4, "x": 16, "y": 16 },
       "targets": [
         {
           "expr": "DCGM_FI_DEV_GPU_TEMP",
-          "legendFormat": "Temp C",
+          "legendFormat": "",
           "refId": "A"
         }
       ],
@@ -145,65 +278,159 @@
       }
     },
     {
-      "title": "Network Received",
-      "type": "timeseries",
-      "gridPos": { "h": 8, "w": 8, "x": 0, "y": 20 },
+      "title": "GPU Power",
+      "type": "stat",
+      "gridPos": { "h": 7, "w": 4, "x": 20, "y": 16 },
       "targets": [
         {
-          "expr": "rate(node_network_receive_bytes_total{device!~\"lo|veth.*|docker.*|br-.*\"}[5m])",
-          "legendFormat": "{{device}}",
+          "expr": "DCGM_FI_DEV_POWER_USAGE",
+          "legendFormat": "",
           "refId": "A"
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "Bps"
+          "unit": "watt",
+          "decimals": 1,
+          "thresholds": { "steps": [{ "color": "green", "value": null }, { "color": "yellow", "value": 200 }, { "color": "red", "value": 250 }] }
         }
       }
     },
     {
-      "title": "Network Transmitted",
+      "title": "GPU Clock Speeds",
       "type": "timeseries",
-      "gridPos": { "h": 8, "w": 8, "x": 8, "y": 20 },
+      "gridPos": { "h": 7, "w": 12, "x": 0, "y": 23 },
       "targets": [
         {
-          "expr": "rate(node_network_transmit_bytes_total{device!~\"lo|veth.*|docker.*|br-.*\"}[5m])",
-          "legendFormat": "{{device}}",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "Bps"
-        }
-      }
-    },
-    {
-      "title": "Disk I/O",
-      "type": "timeseries",
-      "gridPos": { "h": 8, "w": 8, "x": 16, "y": 20 },
-      "targets": [
-        {
-          "expr": "rate(node_disk_read_bytes_total[5m])",
-          "legendFormat": "{{device}} read",
+          "expr": "DCGM_FI_DEV_SM_CLOCK",
+          "legendFormat": "SM Clock MHz",
           "refId": "A"
         },
         {
-          "expr": "rate(node_disk_written_bytes_total[5m])",
-          "legendFormat": "{{device}} write",
+          "expr": "DCGM_FI_DEV_MEM_CLOCK",
+          "legendFormat": "Mem Clock MHz",
           "refId": "B"
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "Bps"
+          "unit": "MHz",
+          "custom": { "fillOpacity": 10, "lineWidth": 2 }
         }
       }
     },
     {
+      "title": "GPU Temperature History",
+      "type": "timeseries",
+      "gridPos": { "h": 7, "w": 12, "x": 12, "y": 23 },
+      "targets": [
+        {
+          "expr": "DCGM_FI_DEV_GPU_TEMP",
+          "legendFormat": "Temp C",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "celsius",
+          "min": 0,
+          "max": 100,
+          "thresholds": { "steps": [{ "color": "green", "value": null }, { "color": "yellow", "value": 70 }, { "color": "red", "value": 85 }] },
+          "custom": { "fillOpacity": 15, "lineWidth": 2 }
+        }
+      }
+    },
+    {
+      "collapsed": false,
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 30 },
+      "id": 102,
+      "title": "Network",
+      "type": "row"
+    },
+    {
+      "title": "Network Traffic",
+      "type": "timeseries",
+      "gridPos": { "h": 7, "w": 12, "x": 0, "y": 31 },
+      "targets": [
+        {
+          "expr": "rate(node_network_receive_bytes_total{device!~\"lo|veth.*|docker.*|br-.*\"}[5m])",
+          "legendFormat": "{{device}} in",
+          "refId": "A"
+        },
+        {
+          "expr": "rate(node_network_transmit_bytes_total{device!~\"lo|veth.*|docker.*|br-.*\"}[5m])",
+          "legendFormat": "{{device}} out",
+          "refId": "B"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "Bps",
+          "custom": { "fillOpacity": 15, "lineWidth": 2 }
+        }
+      }
+    },
+    {
+      "title": "Nginx Connections",
+      "type": "timeseries",
+      "gridPos": { "h": 7, "w": 12, "x": 12, "y": 31 },
+      "targets": [
+        {
+          "expr": "nginx_connections_active",
+          "legendFormat": "Active",
+          "refId": "A"
+        },
+        {
+          "expr": "nginx_connections_reading",
+          "legendFormat": "Reading",
+          "refId": "B"
+        },
+        {
+          "expr": "nginx_connections_writing",
+          "legendFormat": "Writing",
+          "refId": "C"
+        },
+        {
+          "expr": "nginx_connections_waiting",
+          "legendFormat": "Waiting",
+          "refId": "D"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": { "fillOpacity": 10, "lineWidth": 2 }
+        }
+      }
+    },
+    {
+      "title": "Nginx HTTP Requests Rate",
+      "type": "timeseries",
+      "gridPos": { "h": 7, "w": 24, "x": 0, "y": 38 },
+      "targets": [
+        {
+          "expr": "rate(nginx_http_requests_total[5m])",
+          "legendFormat": "req/s",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "custom": { "fillOpacity": 20, "lineWidth": 2 }
+        }
+      }
+    },
+    {
+      "collapsed": false,
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 45 },
+      "id": 103,
+      "title": "Container Overview",
+      "type": "row"
+    },
+    {
       "title": "Container CPU Usage",
       "type": "timeseries",
-      "gridPos": { "h": 8, "w": 8, "x": 0, "y": 28 },
+      "gridPos": { "h": 8, "w": 8, "x": 0, "y": 46 },
       "targets": [
         {
           "expr": "rate(container_cpu_usage_seconds_total{name=~\"ai-consultant-.*\"}[5m]) * 100",
@@ -214,31 +441,34 @@
       "fieldConfig": {
         "defaults": {
           "unit": "percent",
-          "min": 0
+          "min": 0,
+          "custom": { "fillOpacity": 15, "lineWidth": 1 }
         }
       }
     },
     {
       "title": "Container Memory Usage",
       "type": "timeseries",
-      "gridPos": { "h": 8, "w": 8, "x": 8, "y": 28 },
+      "gridPos": { "h": 8, "w": 8, "x": 8, "y": 46 },
       "targets": [
         {
-          "expr": "container_memory_usage_bytes{name=~\"ai-consultant-.*\"}",
+          "expr": "container_memory_usage_bytes{name=~\"ai-consultant-.*\"} / (1024^2)",
           "legendFormat": "{{name}}",
           "refId": "A"
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "bytes"
+          "unit": "MB",
+          "min": 0,
+          "custom": { "fillOpacity": 15, "lineWidth": 1 }
         }
       }
     },
     {
-      "title": "Container Network",
+      "title": "Container Network I/O",
       "type": "timeseries",
-      "gridPos": { "h": 8, "w": 8, "x": 16, "y": 28 },
+      "gridPos": { "h": 8, "w": 8, "x": 16, "y": 46 },
       "targets": [
         {
           "expr": "rate(container_network_receive_bytes_total{name=~\"ai-consultant-.*\"}[5m])",
@@ -253,49 +483,141 @@
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "Bps"
+          "unit": "Bps",
+          "custom": { "fillOpacity": 10, "lineWidth": 1 }
         }
       }
     },
     {
-      "title": "Active Alerts",
-      "type": "table",
-      "gridPos": { "h": 6, "w": 12, "x": 0, "y": 36 },
-      "targets": [
-        {
-          "expr": "ALERTS{alertstate=\"firing\"}",
-          "legendFormat": "{{alertname}}",
-          "refId": "A",
-          "format": "table",
-          "instant": true
-        }
-      ]
+      "collapsed": false,
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 54 },
+      "id": 104,
+      "title": "Redis & Postgres",
+      "type": "row"
     },
     {
-      "title": "Uptime",
-      "type": "stat",
-      "gridPos": { "h": 6, "w": 12, "x": 12, "y": 36 },
+      "title": "Redis Memory",
+      "type": "timeseries",
+      "gridPos": { "h": 7, "w": 8, "x": 0, "y": 55 },
       "targets": [
         {
-          "expr": "time() - process_start_time_seconds{job=\"prometheus\"}",
-          "legendFormat": "Prometheus",
+          "expr": "redis_memory_used_bytes",
+          "legendFormat": "Used",
+          "refId": "A"
+        },
+        {
+          "expr": "redis_memory_max_bytes",
+          "legendFormat": "Max",
+          "refId": "B"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "custom": { "fillOpacity": 15, "lineWidth": 2 }
+        }
+      }
+    },
+    {
+      "title": "Redis Commands/sec",
+      "type": "timeseries",
+      "gridPos": { "h": 7, "w": 8, "x": 8, "y": 55 },
+      "targets": [
+        {
+          "expr": "rate(redis_commands_processed_total[5m])",
+          "legendFormat": "cmd/s",
           "refId": "A"
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "s"
+          "unit": "ops",
+          "custom": { "fillOpacity": 20, "lineWidth": 2 }
+        }
+      }
+    },
+    {
+      "title": "Redis Hit Rate",
+      "type": "timeseries",
+      "gridPos": { "h": 7, "w": 8, "x": 16, "y": 55 },
+      "targets": [
+        {
+          "expr": "redis_keyspace_hits_total / (redis_keyspace_hits_total + redis_keyspace_misses_total) * 100",
+          "legendFormat": "Hit %",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0,
+          "max": 100,
+          "custom": { "fillOpacity": 20, "lineWidth": 2 }
+        }
+      }
+    },
+    {
+      "title": "Redis Connected Clients",
+      "type": "stat",
+      "gridPos": { "h": 7, "w": 8, "x": 0, "y": 62 },
+      "targets": [
+        {
+          "expr": "redis_connected_clients",
+          "legendFormat": "",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": { "steps": [{ "color": "green", "value": null }, { "color": "yellow", "value": 50 }, { "color": "red", "value": 100 }] }
+        }
+      }
+    },
+    {
+      "title": "Avatar WebRTC Sessions",
+      "type": "stat",
+      "gridPos": { "h": 7, "w": 8, "x": 8, "y": 62 },
+      "targets": [
+        {
+          "expr": "avatar_active_webrtc_sessions",
+          "legendFormat": "",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": { "steps": [{ "color": "green", "value": null }, { "color": "yellow", "value": 3 }, { "color": "red", "value": 5 }] }
+        }
+      }
+    },
+    {
+      "title": "Avatar Model Loaded",
+      "type": "stat",
+      "gridPos": { "h": 7, "w": 8, "x": 16, "y": 62 },
+      "targets": [
+        {
+          "expr": "avatar_model_loaded",
+          "legendFormat": "",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            { "options": { "0": { "text": "NOT LOADED", "color": "red" }, "1": { "text": "LOADED", "color": "green" } }, "type": "value" }
+          ],
+          "thresholds": { "steps": [{ "color": "red", "value": null }, { "color": "green", "value": 1 }] }
         }
       }
     }
   ],
   "refresh": "30s",
-  "schemaVersion": 38,
+  "schemaVersion": 39,
   "tags": ["ai-consultant", "infrastructure"],
   "templating": { "list": [] },
-  "time": { "from": "now-1h", "to": "now" },
+  "time": { "from": "now-6h", "to": "now" },
   "timepicker": {},
-  "timezone": "browser",
+  "timezone": "",
   "title": "AI Consultant - Infrastructure",
   "uid": "ai-consultant-infra",
   "version": 1
