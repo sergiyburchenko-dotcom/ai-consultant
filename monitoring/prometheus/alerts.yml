@@ -139,3 +139,75 @@ groups:
           severity: warning
         annotations:
           summary: "LLM request queue is long"
+
+  # ============================================
+  # Pipeline alerts
+  # ============================================
+  - name: pipeline_alerts
+    interval: 30s
+    rules:
+      - alert: TTSModelNotLoaded
+        expr: tts_model_loaded == 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "TTS model not loaded"
+
+      - alert: STTModelNotLoaded
+        expr: stt_model_loaded == 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "STT model not loaded"
+
+      - alert: AvatarModelNotLoaded
+        expr: avatar_model_loaded == 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Avatar model not loaded"
+
+      - alert: HighWebRTCSessions
+        expr: avatar_active_webrtc_sessions > 10
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High number of WebRTC sessions"
+          description: "{{ $value }} active sessions"
+
+  # ============================================
+  # A2A Agent alerts
+  # ============================================
+  - name: a2a_agent_alerts
+    interval: 30s
+    rules:
+      - alert: AgentDown
+        expr: a2a_up == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "A2A agent {{ $labels.service }} is down"
+
+      - alert: AgentHighFailureRate
+        expr: |
+          a2a_tasks_failed / (a2a_tasks_completed + a2a_tasks_failed) > 0.1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High failure rate for {{ $labels.service }}"
+          description: "Failure rate is {{ $value | humanizePercentage }}"
+
+      - alert: AgentTooManyActiveTasks
+        expr: a2a_tasks_working > 5
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Too many active tasks for {{ $labels.service }}"
+          description: "{{ $value }} active tasks"
