@@ -247,6 +247,7 @@ export function AvatarPlayer({
   if (avatarMode === "3d") {
     return (
       <div
+        data-avatar-3d-container
         className={cn(
           "relative h-full w-full overflow-hidden bg-gray-900",
           className,
@@ -262,8 +263,40 @@ export function AvatarPlayer({
             </div>
           }
         >
-          <Avatar3DInline audioBlob={audioBlob} isSpeaking={isSpeaking} />
+          <Avatar3DInline audioBlob={audioBlob} isSpeaking={isSpeaking} muted={muted} />
         </Suspense>
+
+        <div className="absolute bottom-3 right-3 flex items-center gap-1 z-10">
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={() => setMuted((m) => !m)}
+            className="bg-black/50 text-white hover:bg-black/70"
+          >
+            {muted ? (
+              <VolumeX className="h-4 w-4" />
+            ) : (
+              <Volume2 className="h-4 w-4" />
+            )}
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={() => {
+              const el = document.querySelector("[data-avatar-3d-container]");
+              if (el) {
+                if (document.fullscreenElement) {
+                  document.exitFullscreen();
+                } else {
+                  (el as HTMLElement).requestFullscreen();
+                }
+              }
+            }}
+            className="bg-black/50 text-white hover:bg-black/70"
+          >
+            <Maximize2 className="h-4 w-4" />
+          </Button>
+        </div>
       </div>
     );
   }
@@ -277,6 +310,7 @@ export function AvatarPlayer({
 
   return (
     <div
+      data-avatar-container
       className={cn(
         "relative h-full w-full overflow-hidden bg-black",
         className,
@@ -345,7 +379,16 @@ export function AvatarPlayer({
         <Button
           variant="ghost"
           size="icon"
-          onClick={() => {}}
+          onClick={() => {
+            const el = document.querySelector("[data-avatar-container]");
+            if (el) {
+              if (document.fullscreenElement) {
+                document.exitFullscreen();
+              } else {
+                (el as HTMLElement).requestFullscreen();
+              }
+            }
+          }}
           className="bg-black/50 text-white hover:bg-black/70"
         >
           <Maximize2 className="h-4 w-4" />
@@ -358,9 +401,11 @@ export function AvatarPlayer({
 function Avatar3DInline({
   audioBlob,
   isSpeaking,
+  muted,
 }: {
   audioBlob?: Blob;
   isSpeaking?: boolean;
+  muted: boolean;
 }) {
   const [vrmUrl, setVrmUrl] = useState<string | null>(null);
 
@@ -376,6 +421,7 @@ function Avatar3DInline({
         vrmUrl={vrmUrl}
         audioBlob={audioBlob}
         isSpeaking={isSpeaking}
+        muted={muted}
       />
     </div>
   );
@@ -385,10 +431,12 @@ function Avatar3DCanvas({
   vrmUrl,
   audioBlob,
   isSpeaking,
+  muted,
 }: {
   vrmUrl: string;
   audioBlob?: Blob;
   isSpeaking?: boolean;
+  muted: boolean;
 }) {
   // Dynamic import to avoid SSR issues
   const { Canvas } = require("@react-three/fiber");
@@ -396,7 +444,7 @@ function Avatar3DCanvas({
   const { useAvatarAudio } = require("@/hooks/useAvatarAudio");
   const { PhotoAvatar } = require("./PhotoAvatar");
 
-  function Scene({ audioBlob, isSpeaking }: { audioBlob?: Blob; isSpeaking?: boolean }) {
+  function Scene({ audioBlob, isSpeaking, muted }: { audioBlob?: Blob; isSpeaking?: boolean; muted: boolean }) {
     const { analyserNode, play, stop, isPlaying } = useAvatarAudio();
 
     useEffect(() => {
@@ -406,6 +454,20 @@ function Avatar3DCanvas({
         stop();
       }
     }, [audioBlob, isSpeaking, play, stop]);
+
+    useEffect(() => {
+      if (analyserNode) {
+        const ctx = analyserNode.context as AudioContext;
+        const gain = ctx.createGain();
+        gain.gain.value = muted ? 0 : 1;
+        analyserNode.connect(gain);
+        gain.connect(ctx.destination);
+        return () => {
+          try { analyserNode.disconnect(gain); } catch {}
+          try { gain.disconnect(); } catch {}
+        };
+      }
+    }, [analyserNode, muted]);
 
     return (
       <>
@@ -437,7 +499,7 @@ function Avatar3DCanvas({
       gl={{ antialias: true, alpha: true }}
       style={{ background: "transparent", width: "100%", height: "100%" }}
     >
-      <Scene audioBlob={audioBlob} isSpeaking={isSpeaking} />
+      <Scene audioBlob={audioBlob} isSpeaking={isSpeaking} muted={muted} />
     </Canvas>
   );
 }

@@ -14,6 +14,7 @@ export function useAvatarAudio(): UseAvatarAudioReturn {
   const sourceRef = useRef<AudioBufferSourceNode | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
+  const [analyserNode, setAnalyserNode] = useState<AnalyserNode | null>(null);
 
   const getCtx = useCallback(() => {
     if (!audioCtxRef.current || audioCtxRef.current.state === "closed") {
@@ -32,6 +33,7 @@ export function useAvatarAudio(): UseAvatarAudioReturn {
     analyser.fftSize = 256;
     analyser.smoothingTimeConstant = 0.5;
     analyserRef.current = analyser;
+    setAnalyserNode(analyser);
     return analyser;
   }, [getCtx]);
 
@@ -87,8 +89,10 @@ export function useAvatarAudio(): UseAvatarAudioReturn {
       sourceRef.current.disconnect();
       sourceRef.current = null;
     }
+    analyserRef.current = null;
+    setAnalyserNode(null);
     setIsPlaying(false);
   }, []);
 
-  return { analyserNode: analyserRef.current, play, stop, isPlaying };
+  return { analyserNode, play, stop, isPlaying };
 }

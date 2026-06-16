@@ -127,20 +127,6 @@ class LLMClient:
             logger.error("embed_failed", error=str(e))
             return [0.0] * settings.EMBEDDING_DIM
 
-        # Fallback: use LLM-side embeddings endpoint
-        try:
-            client = await self._get_client()
-            r = await client.post(
-                "/v1/embeddings",
-                json={"model": settings.EMBEDDING_MODEL, "input": text},
-            )
-            r.raise_for_status()
-            return r.json()["data"][0]["embedding"]
-        except Exception as e:
-            logger.error("embed_failed", error=str(e))
-            # Return zero vector as last resort
-            return [0.0] * settings.EMBEDDING_DIM
-
     async def health(self) -> bool:
         try:
             client = await self._get_client()
