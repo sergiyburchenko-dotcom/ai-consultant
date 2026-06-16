@@ -484,8 +484,6 @@ function Avatar3DCanvas({
           url={vrmUrl}
           lipSyncData={lipSyncData}
           blink={true}
-          onLoaded={() => console.log("[Avatar3D] VRM loaded")}
-          onError={(e) => console.error("[Avatar3D] VRM error:", e)}
         />
 
         <OrbitControls
