@@ -23,7 +23,7 @@ export default function Avatar3DCanvas({
 }: Avatar3DCanvasProps) {
   return (
     <Canvas
-      camera={{ position: [0, 1.3, 2.2], fov: 35 }}
+      camera={{ position: [0, 1.3, -2.2], fov: 35 }}
       gl={{ antialias: true, alpha: true }}
       style={{ background: "transparent", width: "100%", height: "100%" }}
       onCreated={({ gl }) => {
@@ -77,9 +77,7 @@ function Scene({
       <directionalLight position={[1, 1, 1]} intensity={0.8} />
       <directionalLight position={[-1, 0.5, -1]} intensity={0.3} />
 
-      <group rotation={[0, Math.PI, 0]}>
-        <VRMAvatar url={vrmUrl} lipSyncData={lipSyncData} blink={true} />
-      </group>
+      <VRMAvatar url={vrmUrl} lipSyncData={lipSyncData} blink={true} />
 
       <OrbitControls
         target={[0, 1.2, 0]}
