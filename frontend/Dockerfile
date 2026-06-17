@@ -13,7 +13,9 @@ RUN npm install --ignore-scripts --legacy-peer-deps --no-audit --no-fund
 FROM node:20.18.0-alpine AS builder
 WORKDIR /app
 ARG NEXT_PUBLIC_INTERNAL_TOKEN=""
+ARG NEXT_PUBLIC_DEFAULT_AVATAR="vrm:default_avatar"
 ENV NEXT_PUBLIC_INTERNAL_TOKEN=${NEXT_PUBLIC_INTERNAL_TOKEN}
+ENV NEXT_PUBLIC_DEFAULT_AVATAR=${NEXT_PUBLIC_DEFAULT_AVATAR}
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 RUN npm run build
