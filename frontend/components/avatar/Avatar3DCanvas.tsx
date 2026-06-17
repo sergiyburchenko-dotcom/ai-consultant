@@ -5,7 +5,7 @@ import { Canvas } from "@react-three/fiber";
 import { OrbitControls, Environment } from "@react-three/drei";
 import { useAvatarAudio } from "@/hooks/useAvatarAudio";
 import { useLipSync } from "@/hooks/useLipSync";
-import { VRMAvatar } from "./VRMAvatar";
+import { GLBAvatar } from "./GLBAvatar";
 
 interface Avatar3DCanvasProps {
   vrmUrl: string;
@@ -76,7 +76,7 @@ function Scene({
       <directionalLight position={[1, 1, 1]} intensity={0.8} />
       <directionalLight position={[-1, 0.5, -1]} intensity={0.3} />
 
-      <VRMAvatar url={vrmUrl} lipSyncData={lipSyncData} blink={true} />
+      <GLBAvatar url={vrmUrl} lipSyncData={lipSyncData} />
 
       <OrbitControls
         target={[0, 1.0, 0]}
