@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useCallback, Suspense } from "react";
+import dynamic from "next/dynamic";
 import {
   Volume2,
   VolumeX,
@@ -12,6 +13,18 @@ import { useSettingsStore } from "@/lib/store/settings";
 import { useAvatarStream } from "@/hooks/useAvatarStream";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/Button";
+
+const Avatar3DCanvas = dynamic(() => import("./Avatar3DCanvas"), {
+  ssr: false,
+  loading: () => (
+    <div className="flex h-full items-center justify-center bg-gray-900">
+      <div className="text-center">
+        <div className="mx-auto mb-2 h-20 w-20 rounded-full bg-gray-700 animate-pulse" />
+        <p className="text-sm text-gray-400">Loading 3D model...</p>
+      </div>
+    </div>
+  ),
+});
 
 interface AvatarPlayerProps {
   audioBlob?: Blob;
@@ -272,7 +285,7 @@ export function AvatarPlayer({
             </div>
           }
         >
-          <Avatar3DInline vrmUrl={vrmUrl!} audioBlob={audioBlob} isSpeaking={isSpeaking} muted={muted} />
+          <Avatar3DCanvas vrmUrl={vrmUrl!} audioBlob={audioBlob} isSpeaking={isSpeaking} muted={muted} />
         </Suspense>
 
         <div className="absolute bottom-3 right-3 flex items-center gap-1 z-10">
@@ -404,109 +417,5 @@ export function AvatarPlayer({
         </Button>
       </div>
     </div>
-  );
-}
-
-function Avatar3DInline({
-  vrmUrl,
-  audioBlob,
-  isSpeaking,
-  muted,
-}: {
-  vrmUrl: string;
-  audioBlob?: Blob;
-  isSpeaking?: boolean;
-  muted: boolean;
-}) {
-  return (
-    <div className="h-full w-full">
-      <Avatar3DCanvas
-        vrmUrl={vrmUrl}
-        audioBlob={audioBlob}
-        isSpeaking={isSpeaking}
-        muted={muted}
-      />
-    </div>
-  );
-}
-
-function Avatar3DCanvas({
-  vrmUrl,
-  audioBlob,
-  isSpeaking,
-  muted,
-}: {
-  vrmUrl: string;
-  audioBlob?: Blob;
-  isSpeaking?: boolean;
-  muted: boolean;
-}) {
-  // Dynamic import to avoid SSR issues
-  const { Canvas } = require("@react-three/fiber");
-  const { OrbitControls, Environment } = require("@react-three/drei");
-  const { useAvatarAudio } = require("@/hooks/useAvatarAudio");
-  const { useLipSync } = require("@/hooks/useLipSync");
-  const { VRMAvatar } = require("./VRMAvatar");
-
-  function Scene({ vrmUrl, audioBlob, isSpeaking, muted }: { vrmUrl: string; audioBlob?: Blob; isSpeaking?: boolean; muted: boolean }) {
-    const { analyserNode, play, stop, isPlaying } = useAvatarAudio();
-    const lipSyncData = useLipSync({ analyserNode, enabled: isPlaying });
-
-    useEffect(() => {
-      if (audioBlob && isSpeaking) {
-        play(audioBlob);
-      } else if (!isSpeaking) {
-        stop();
-      }
-    }, [audioBlob, isSpeaking, play, stop]);
-
-    useEffect(() => {
-      if (analyserNode) {
-        const ctx = analyserNode.context as AudioContext;
-        const gain = ctx.createGain();
-        gain.gain.value = muted ? 0 : 1;
-        analyserNode.connect(gain);
-        gain.connect(ctx.destination);
-        return () => {
-          try { analyserNode.disconnect(gain); } catch {}
-          try { gain.disconnect(); } catch {}
-        };
-      }
-    }, [analyserNode, muted]);
-
-    return (
-      <>
-        <ambientLight intensity={0.7} />
-        <directionalLight position={[1, 1, 1]} intensity={0.8} />
-        <directionalLight position={[-1, 0.5, -1]} intensity={0.3} />
-
-        <VRMAvatar
-          url={vrmUrl}
-          lipSyncData={lipSyncData}
-          blink={true}
-        />
-
-        <OrbitControls
-          enablePan={false}
-          enableZoom={true}
-          minDistance={1}
-          maxDistance={4}
-          minPolarAngle={Math.PI / 3}
-          maxPolarAngle={Math.PI / 1.8}
-        />
-
-        <Environment preset="studio" />
-      </>
-    );
-  }
-
-  return (
-    <Canvas
-      camera={{ position: [0, 1.4, 2.5], fov: 40 }}
-      gl={{ antialias: true, alpha: true }}
-      style={{ background: "transparent", width: "100%", height: "100%" }}
-    >
-      <Scene vrmUrl={vrmUrl} audioBlob={audioBlob} isSpeaking={isSpeaking} muted={muted} />
-    </Canvas>
   );
 }

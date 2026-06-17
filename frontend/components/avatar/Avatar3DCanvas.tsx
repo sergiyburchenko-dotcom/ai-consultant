@@ -1,0 +1,93 @@
+"use client";
+
+import { useEffect } from "react";
+import { Canvas } from "@react-three/fiber";
+import { OrbitControls, Environment } from "@react-three/drei";
+import { useAvatarAudio } from "@/hooks/useAvatarAudio";
+import { useLipSync } from "@/hooks/useLipSync";
+import { VRMAvatar } from "./VRMAvatar";
+
+interface Avatar3DCanvasProps {
+  vrmUrl: string;
+  audioBlob?: Blob;
+  isSpeaking?: boolean;
+  muted: boolean;
+}
+
+export default function Avatar3DCanvas({
+  vrmUrl,
+  audioBlob,
+  isSpeaking,
+  muted,
+}: Avatar3DCanvasProps) {
+  return (
+    <Canvas
+      camera={{ position: [0, 1.4, 2.5], fov: 40 }}
+      gl={{ antialias: true, alpha: true }}
+      style={{ background: "transparent", width: "100%", height: "100%" }}
+      onCreated={({ gl }) => {
+        gl.setClearColor(0x000000, 0);
+      }}
+    >
+      <Scene vrmUrl={vrmUrl} audioBlob={audioBlob} isSpeaking={isSpeaking} muted={muted} />
+    </Canvas>
+  );
+}
+
+function Scene({
+  vrmUrl,
+  audioBlob,
+  isSpeaking,
+  muted,
+}: {
+  vrmUrl: string;
+  audioBlob?: Blob;
+  isSpeaking?: boolean;
+  muted: boolean;
+}) {
+  const { analyserNode, play, stop, isPlaying } = useAvatarAudio();
+  const lipSyncData = useLipSync({ analyserNode, enabled: isPlaying });
+
+  useEffect(() => {
+    if (audioBlob && isSpeaking) {
+      play(audioBlob);
+    } else if (!isSpeaking) {
+      stop();
+    }
+  }, [audioBlob, isSpeaking, play, stop]);
+
+  useEffect(() => {
+    if (analyserNode) {
+      const ctx = analyserNode.context as AudioContext;
+      const gain = ctx.createGain();
+      gain.gain.value = muted ? 0 : 1;
+      analyserNode.connect(gain);
+      gain.connect(ctx.destination);
+      return () => {
+        try { analyserNode.disconnect(gain); } catch {}
+        try { gain.disconnect(); } catch {}
+      };
+    }
+  }, [analyserNode, muted]);
+
+  return (
+    <>
+      <ambientLight intensity={0.7} />
+      <directionalLight position={[1, 1, 1]} intensity={0.8} />
+      <directionalLight position={[-1, 0.5, -1]} intensity={0.3} />
+
+      <VRMAvatar url={vrmUrl} lipSyncData={lipSyncData} blink={true} />
+
+      <OrbitControls
+        enablePan={false}
+        enableZoom={true}
+        minDistance={1}
+        maxDistance={4}
+        minPolarAngle={Math.PI / 3}
+        maxPolarAngle={Math.PI / 1.8}
+      />
+
+      <Environment preset="studio" />
+    </>
+  );
+}
