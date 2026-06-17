@@ -4,6 +4,7 @@ import { Header } from "@/components/layout/Header";
 import { useSettingsStore } from "@/lib/store/settings";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { useTranslation } from "@/lib/i18n/use-translation";
+import { AvatarSelector } from "@/components/avatar/AvatarSelector";
 
 export default function SettingsPage() {
   const { t } = useTranslation();
@@ -121,6 +122,7 @@ export default function SettingsPage() {
                 checked={settings.avatarEnabled}
                 onChange={settings.toggleAvatar}
               />
+              <AvatarSelector />
             </CardBody>
           </Card>
 
