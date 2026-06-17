@@ -63,8 +63,6 @@ async def animate_from_audio(
     except AnimationError as e:
         raise HTTPException(500, f"Animation failed: {str(e)}")
 
-    # Build response
-    # Encode first 3 frames as base64 preview + summary
     preview_frames = result["frames"][:3]
     preview_b64 = VideoHandler.frames_to_base64_stream(preview_frames, quality=70)
 
@@ -79,7 +77,6 @@ async def animate_from_audio(
         processing_time=result["processing_time"],
         rtf=result["rtf"],
         preview_frames_base64=preview_b64,
-        frames_base64=VideoHandler.frames_to_base64_stream(result["frames"], quality=75),
     )
 
 
@@ -127,7 +124,6 @@ async def animate_from_audio_base64(
         preview_frames_base64=VideoHandler.frames_to_base64_stream(
             result["frames"][:3], quality=70
         ),
-        frames_base64=VideoHandler.frames_to_base64_stream(result["frames"], quality=75),
     )
 
 
@@ -163,10 +159,14 @@ async def animate_to_video(
         audio_sample_rate=sample_rate,
     )
 
-    return StreamingResponse(
-        open(video_path, "rb"),
+    import os
+    from fastapi.responses import FileResponse
+
+    return FileResponse(
+        path=video_path,
         media_type="video/mp4",
-        headers={"Content-Disposition": f"attachment; filename=avatar_{int(time.time())}.mp4"},
+        filename=f"avatar_{int(time.time())}.mp4",
+        background=None,
     )
 
 
@@ -242,6 +242,13 @@ async def animate_websocket(
       - Binary: JPEG frame chunks
       - JSON: {"type": "frame", "index": N, "timestamp": T}
     """
+    # Verify token from query params (WebSocket can't use headers easily)
+    token = websocket.query_params.get("token")
+    expected = settings.INTERNAL_SERVICE_TOKEN
+    if expected and token != expected:
+        await websocket.close(code=4001, reason="Unauthorized")
+        return
+
     await websocket.accept()
 
     try:
@@ -265,17 +272,19 @@ async def animate_websocket(
                     avatar_id = data.get("avatar_id", avatar_id)
                     fps = data.get("fps", fps)
                     resolution = data.get("resolution", resolution)
+                    sample_rate = data.get("sample_rate", sample_rate)
                     await websocket.send_json({
                         "type": "config_ack",
                         "avatar_id": avatar_id,
                         "fps": fps,
                         "resolution": resolution,
+                        "sample_rate": sample_rate,
                     })
                 elif data.get("type") == "flush":
-                    # Process accumulated audio
+                    flush_sr = data.get("sample_rate", sample_rate)
                     if len(audio_buffer) > 0:
                         await _process_audio_ws(
-                            websocket, audio_buffer, sample_rate,
+                            websocket, audio_buffer, flush_sr,
                             avatar_id, fps, resolution, pipeline,
                         )
                         audio_buffer = bytearray()
@@ -333,6 +342,8 @@ async def _process_audio_ws(
                 "timestamp": (chunk["chunk_start_frame"] + i) / fps,
                 "jpeg_base64": b64,
             })
+
+    await websocket.send_json({"type": "done"})
 
 
 # ==================== HELPERS ====================

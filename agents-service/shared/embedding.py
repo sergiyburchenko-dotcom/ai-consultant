@@ -1,4 +1,5 @@
-"""Embedding service (BGE-M3)."""
+"""Embedding service (nomic-embed-text via Ollama/LiteLLM)."""
+import math
 from typing import List, Optional
 
 import httpx
@@ -9,8 +10,16 @@ from shared.logging import get_logger
 logger = get_logger(__name__)
 
 
+def _normalize(vec: List[float]) -> List[float]:
+    """L2-normalize a vector to unit length."""
+    norm = math.sqrt(sum(x * x for x in vec))
+    if norm < 1e-9:
+        return vec
+    return [x / norm for x in vec]
+
+
 class EmbeddingService:
-    """Async client for BGE-M3 embedding service."""
+    """Async client for embedding service."""
 
     def __init__(self):
         self.base_url = settings.EMBEDDING_BASE_URL.rstrip("/")
@@ -51,7 +60,7 @@ class EmbeddingService:
                 )
                 r.raise_for_status()
                 emb = r.json()["data"][0]["embedding"]
-                embeddings.append(emb)
+                embeddings.append(_normalize(emb))
             except Exception as e:
                 logger.error("embedding_failed", error=str(e))
                 embeddings.append([0.0] * self.dim)

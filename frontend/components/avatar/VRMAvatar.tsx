@@ -12,6 +12,7 @@ interface VRMAvatarProps {
   blink?: boolean;
   onLoaded?: (vrm: VRM) => void;
   onError?: (error: Error) => void;
+  onBoundsReady?: (center: THREE.Vector3, size: THREE.Vector3) => void;
 }
 
 export function VRMAvatar({
@@ -20,6 +21,7 @@ export function VRMAvatar({
   blink = true,
   onLoaded,
   onError,
+  onBoundsReady,
 }: VRMAvatarProps) {
   const { scene } = useThree();
   const vrmRef = useRef<VRM | null>(null);
@@ -55,6 +57,12 @@ export function VRMAvatar({
 
         scene.add(vrm.scene);
         vrmRef.current = vrm;
+
+        const box = new THREE.Box3().setFromObject(vrm.scene);
+        const center = box.getCenter(new THREE.Vector3());
+        const size = box.getSize(new THREE.Vector3());
+        onBoundsReady?.(center, size);
+
         onLoaded?.(vrm);
       },
       undefined,

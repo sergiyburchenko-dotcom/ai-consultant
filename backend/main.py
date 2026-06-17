@@ -10,7 +10,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, PlainTextResponse
 from fastapi.exceptions import HTTPException as FastAPIHTTPException
 
 from api.v1 import api_router
@@ -219,3 +219,17 @@ async def root() -> dict:
 async def root_health() -> dict:
     """Root health check (simple)."""
     return {"status": "healthy", "version": settings.VERSION}
+
+
+@app.get("/metrics")
+async def metrics():
+    """Prometheus metrics endpoint."""
+    lines = [
+        "# HELP backend_up Whether the backend is up.",
+        "# TYPE backend_up gauge",
+        "backend_up 1",
+        "# HELP backend_version_info Backend version.",
+        "# TYPE backend_version_info gauge",
+        f'backend_version_info{{version="{settings.VERSION}"}} 1',
+    ]
+    return PlainTextResponse("\n".join(lines) + "\n")

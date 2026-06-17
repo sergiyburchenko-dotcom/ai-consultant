@@ -29,6 +29,19 @@ class RAGClient:
             )
         return self._client
 
+    async def _resolve_collection_id(self) -> str:
+        """Resolve collection name to UUID (ChromaDB 0.4.x requires UUID in query URL)."""
+        if hasattr(self, '_collection_id') and self._collection_id:
+            return self._collection_id
+        client = await self._get_client()
+        r = await client.post(
+            "/api/v1/collections",
+            json={"name": self.collection, "get_or_create": True},
+        )
+        r.raise_for_status()
+        self._collection_id = r.json()["id"]
+        return self._collection_id
+
     async def close(self):
         if self._client and not self._client.is_closed:
             await self._client.aclose()
@@ -52,8 +65,9 @@ class RAGClient:
             # 1. Embed question
             query_embedding = await embedding_service.embed_text(question)
 
-            # 2. Query ChromaDB
+            # 2. Query ChromaDB (use UUID - ChromaDB 0.4.x requires it for queries)
             client = await self._get_client()
+            collection_id = await self._resolve_collection_id()
             payload = {
                 "query_embeddings": [query_embedding],
                 "n_results": top_k,
@@ -63,7 +77,7 @@ class RAGClient:
                 payload["where"] = where
 
             r = await client.post(
-                f"/api/v1/collections/{self.collection}/query",
+                f"/api/v1/collections/{collection_id}/query",
                 json=payload,
             )
             r.raise_for_status()
@@ -128,6 +142,7 @@ class RAGClient:
         embeddings = await embedding_service.embed_texts(texts)
 
         client = await self._get_client()
+        collection_id = await self._resolve_collection_id()
         payload = {
             "ids": ids,
             "documents": texts,
@@ -135,7 +150,7 @@ class RAGClient:
             "embeddings": embeddings,
         }
         r = await client.post(
-            f"/api/v1/collections/{self.collection}/add",
+            f"/api/v1/collections/{collection_id}/add",
             json=payload,
         )
         r.raise_for_status()

@@ -105,7 +105,7 @@ class LivePortraitWrapper:
         fps: int = 25,
         resolution: str = "512x512",
         relative_motion: bool = True,
-        paste_back: bool = True,
+        paste_back: bool = False,
         enhance_lipsync: bool = True,
     ) -> Dict[str, Any]:
         """
@@ -295,7 +295,7 @@ class LivePortraitWrapper:
         n_frames: int,
     ) -> Dict[str, np.ndarray]:
         """
-        Convert audio to synthetic motion parameters.
+        Convert audio to synthetic motion parameters (vectorized).
 
         Generates smooth head motion and lip-sync from audio energy.
         """
@@ -308,35 +308,34 @@ class LivePortraitWrapper:
             't': np.zeros((n_frames, 3), dtype=np.float32),
         }
 
-        for i in range(n_frames):
-            # Get audio segment for this frame
-            start_sample = int(i * sample_rate / fps)
-            end_sample = int((i + 1) * sample_rate / fps)
-            segment = audio[start_sample:end_sample] if audio is not None else np.zeros(1)
+        if audio is None or len(audio) == 0:
+            return result
 
-            # Audio energy (RMS)
-            energy = float(np.sqrt(np.mean(segment ** 2))) if len(segment) > 0 else 0.0
+        # Vectorized: compute energy per frame in one pass
+        samples_per_frame = max(1, int(sample_rate / fps))
+        # Pad audio to fill last frame
+        padded_len = n_frames * samples_per_frame
+        if len(audio) < padded_len:
+            audio = np.pad(audio, (0, padded_len - len(audio)))
+        # Reshape into (n_frames, samples_per_frame) and compute RMS energy
+        audio_matrix = audio[:padded_len].reshape(n_frames, samples_per_frame)
+        energy = np.sqrt(np.mean(audio_matrix ** 2, axis=1)).astype(np.float32)
 
-            # Smooth lip-sync from energy
-            mouth_open = min(1.0, energy * 8.0)
-            result['exp'][i, 0] = mouth_open * 0.1  # mouth
-            result['exp'][i, 1] = mouth_open * 0.05  # jaw
+        # Lip-sync from energy (vectorized)
+        mouth_open = np.clip(energy * 8.0, 0, 1)
+        result['exp'][:, 0] = mouth_open * 0.1   # mouth
+        result['exp'][:, 1] = mouth_open * 0.05  # jaw
 
-            # Subtle head motion
-            t = i / max(1, n_frames)
-            phase = t * 2 * np.pi
+        # Time-based head motion (vectorized)
+        t = np.arange(n_frames, dtype=np.float32) / max(1, n_frames)
+        phase = t * 2 * np.pi
 
-            # Slow natural head movement
-            result['yaw'][i] = 0.05 * np.sin(phase * 0.3)  # radians
-            result['pitch'][i] = 0.03 * np.sin(phase * 0.5)
-            result['roll'][i] = 0.02 * np.sin(phase * 0.7)
-
-            # Slight scale variation (breathing)
-            result['scale'][i] = 1.0 + 0.005 * np.sin(phase * 0.2)
-
-            # Subtle translation (body sway)
-            result['t'][i, 0] = 0.01 * np.sin(phase * 0.4)
-            result['t'][i, 1] = 0.005 * np.cos(phase * 0.6)
+        result['yaw'] = (0.05 * np.sin(phase * 0.3)).astype(np.float32)
+        result['pitch'] = (0.03 * np.sin(phase * 0.5)).astype(np.float32)
+        result['roll'] = (0.02 * np.sin(phase * 0.7)).astype(np.float32)
+        result['scale'] = (1.0 + 0.005 * np.sin(phase * 0.2)).astype(np.float32)
+        result['t'][:, 0] = (0.01 * np.sin(phase * 0.4)).astype(np.float32)
+        result['t'][:, 1] = (0.005 * np.cos(phase * 0.6)).astype(np.float32)
 
         # Apply smoothing
         kernel_size = max(3, fps // 5)
@@ -395,15 +394,18 @@ class LivePortraitWrapper:
                 blur_size += 1
             mask = cv2.GaussianBlur(mask, (blur_size, blur_size), 0)
 
-            # Apply warp affine with M_c2o
+            # Ensure M_c2o is 2x3 for cv2.warpAffine (cropper returns 3x3)
+            M_affine = M_c2o[:2, :].astype(np.float32) if M_c2o.shape[0] == 3 else M_c2o.astype(np.float32)
+
+            # Apply warp affine with M_affine
             warped_frame = cv2.warpAffine(
-                frame_resized, M_c2o, (w, h),
+                frame_resized, M_affine, (w, h),
                 flags=cv2.INTER_LANCZOS4,
                 borderMode=cv2.BORDER_CONSTANT,
                 borderValue=0,
             )
             warped_mask = cv2.warpAffine(
-                (mask * 255).astype(np.uint8), M_c2o, (w, h),
+                (mask * 255).astype(np.uint8), M_affine, (w, h),
                 flags=cv2.INTER_NEAREST,
                 borderMode=cv2.BORDER_CONSTANT,
                 borderValue=0,

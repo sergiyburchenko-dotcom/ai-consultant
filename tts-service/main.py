@@ -8,7 +8,7 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, PlainTextResponse
 from fastapi.exceptions import HTTPException as FastAPIHTTPException
 
 from api.endpoints import synthesize
@@ -131,3 +131,21 @@ async def root():
 @app.get("/health")
 async def health():
     return {"status": "healthy" if tts_engine.is_loaded() else "degraded", "version": settings.VERSION}
+
+
+@app.get("/metrics")
+async def metrics():
+    """Prometheus metrics endpoint."""
+    loaded = tts_engine.is_loaded()
+    lines = [
+        "# HELP tts_up Whether the TTS service is up.",
+        "# TYPE tts_up gauge",
+        f"tts_up {1 if loaded else 0}",
+        "# HELP tts_model_loaded Whether the Silero model is loaded.",
+        "# TYPE tts_model_loaded gauge",
+        f"tts_model_loaded {1 if loaded else 0}",
+        "# HELP tts_version_info TTS service version.",
+        "# TYPE tts_version_info gauge",
+        f'tts_version_info{{version="{settings.VERSION}"}} 1',
+    ]
+    return PlainTextResponse("\n".join(lines) + "\n")

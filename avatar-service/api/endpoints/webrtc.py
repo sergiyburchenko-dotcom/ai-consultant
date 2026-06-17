@@ -68,6 +68,21 @@ async def add_ice_candidate(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
 
 
+@router.get("/sessions/{session_id}/ice/candidates")
+async def get_ice_candidates(
+    session_id: str,
+    streamer: WebRTCStreamer = Depends(get_webrtc_streamer),
+    token: str = Depends(verify_internal_token),
+):
+    """Poll for server-side ICE candidates (trickle ICE from aiortc)."""
+    if session_id not in streamer.peers:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Session not found")
+    peer = streamer.peers[session_id]
+    out = list(peer._out_candidates)
+    peer._out_candidates.clear()
+    return {"candidates": out}
+
+
 @router.delete("/sessions/{session_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def close_session(
     session_id: str,
@@ -224,18 +239,22 @@ async def webrtc_ws(
     """
     await websocket.accept()
 
+    token = websocket.query_params.get("token", "")
+    if settings.INTERNAL_SERVICE_TOKEN and token != settings.INTERNAL_SERVICE_TOKEN:
+        await websocket.close(code=4001, reason="Unauthorized")
+        return
+
+    MAX_AUDIO_BUFFER = 10 * 1024 * 1024  # 10MB
+
     try:
-        # Wait for offer
         msg = await websocket.receive_json()
         if msg.get("type") != "offer":
             await websocket.send_json({"type": "error", "message": "Expected offer first"})
             return
 
-        # Create peer if not exists
         if session_id not in streamer.peers:
             await streamer.create_peer(avatar_id=msg.get("avatar_id"), session_id=session_id)
 
-        # Handle offer
         result = await streamer.handle_offer(
             session_id=session_id,
             sdp=msg["sdp"],
@@ -247,7 +266,6 @@ async def webrtc_ws(
             "session_id": session_id,
         })
 
-        # Main loop
         audio_buffer = bytearray()
         while True:
             msg = await websocket.receive()
@@ -269,6 +287,9 @@ async def webrtc_ws(
                     await websocket.send_json({"type": "pong"})
 
             elif "bytes" in msg:
+                if len(audio_buffer) + len(msg["bytes"]) > MAX_AUDIO_BUFFER:
+                    logger.warning("ws_audio_buffer_overflow", session_id=session_id)
+                    audio_buffer.clear()
                 audio_buffer.extend(msg["bytes"])
 
     except Exception as e:

@@ -34,6 +34,14 @@ def glb_to_vrm(glb_path: str, vrm_path: str):
     """Convert GLB file to VRM format."""
     import bpy
 
+    # Clear default Blender scene objects (Cube, Camera, Light)
+    default_names = {"Cube", "Camera", "Light"}
+    for obj in list(bpy.data.objects):
+        if obj.name in default_names:
+            obj_name = obj.name
+            bpy.data.objects.remove(obj, do_unlink=True)
+            print(f"[VRM] Removed default object: {obj_name}")
+
     # Import GLB
     print(f"[VRM] Importing GLB: {glb_path}")
     bpy.ops.import_scene.gltf(filepath=glb_path)
@@ -44,6 +52,30 @@ def glb_to_vrm(glb_path: str, vrm_path: str):
 
     print(f"[VRM] Imported {len(bpy.data.objects)} objects")
 
+    # Fix materials: assign gray color to materials with black or missing base color
+    for mat in bpy.data.materials:
+        if not mat.use_nodes:
+            continue
+        for node in mat.node_tree.nodes:
+            if node.type == "BSDF_PRINCIPLED":
+                base_color = node.inputs.get("Base Color")
+                if base_color and not base_color.is_linked:
+                    r, g, b, a = base_color.default_value
+                    if r < 0.05 and g < 0.05 and b < 0.05:
+                        base_color.default_value = (0.8, 0.8, 0.8, 1.0)
+                        print(f"[VRM] Fixed black material: {mat.name}")
+
+    # Assign a proper material to meshes with no materials
+    for obj in bpy.data.objects:
+        if obj.type == "MESH" and len(obj.data.materials) == 0:
+            mat = bpy.data.materials.new(name="DefaultMaterial")
+            mat.use_nodes = True
+            bsdf = mat.node_tree.nodes.get("Principled BSDF")
+            if bsdf:
+                bsdf.inputs["Base Color"].default_value = (0.8, 0.8, 0.8, 1.0)
+            obj.data.materials.append(mat)
+            print(f"[VRM] Assigned material to: {obj.name}")
+
     # Export as VRM 0.x
     print(f"[VRM] Exporting VRM: {vrm_path}")
     try:
@@ -53,7 +85,6 @@ def glb_to_vrm(glb_path: str, vrm_path: str):
             export_only_selections=False,
         )
     except TypeError as e:
-        # Fallback: try without extra params
         print(f"[VRM] Retrying export without params: {e}")
         bpy.ops.export_scene.vrm(filepath=vrm_path)
 

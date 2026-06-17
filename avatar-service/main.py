@@ -261,6 +261,4 @@ if __name__ == "__main__":
         log_level=settings.LOG_LEVEL.lower(),
         access_log=True,
         timeout_keep_alive=300,
-        limit_concurrency=settings.MAX_CONCURRENT_REQUESTS,
-        limit_max_requests=10000,
     )

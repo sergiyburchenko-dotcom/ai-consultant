@@ -9,7 +9,7 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, PlainTextResponse
 from fastapi.exceptions import HTTPException as FastAPIHTTPException
 
 from api.endpoints import chat, completions, embeddings, models as models_endpoint
@@ -210,3 +210,17 @@ async def root() -> dict:
 async def health() -> dict:
     """Simple health check."""
     return {"status": "healthy", "version": settings.VERSION}
+
+
+@app.get("/metrics")
+async def metrics():
+    """Prometheus metrics endpoint."""
+    lines = [
+        "# HELP llm_up Whether the LLM service is up.",
+        "# TYPE llm_up gauge",
+        "llm_up 1",
+        "# HELP llm_version_info LLM service version.",
+        "# TYPE llm_version_info gauge",
+        f'llm_version_info{{version="{settings.VERSION}"}} 1',
+    ]
+    return PlainTextResponse("\n".join(lines) + "\n")

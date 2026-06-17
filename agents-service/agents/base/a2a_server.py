@@ -8,7 +8,7 @@ from typing import Any, AsyncGenerator, Dict, Optional
 
 import uvicorn
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import JSONResponse, PlainTextResponse, StreamingResponse
 from pydantic import BaseModel
 
 from shared.a2a.agent_card import AgentCard
@@ -135,13 +135,29 @@ class A2AServer:
         @app.get("/metrics")
         async def metrics():
             tasks = self.task_manager.list_tasks()
-            return {
-                "agent": self.agent.name,
-                "tasks_total": len(tasks),
-                "tasks_working": sum(1 for t in tasks if t.status.state == TaskState.WORKING),
-                "tasks_completed": sum(1 for t in tasks if t.status.state == TaskState.COMPLETED),
-                "tasks_failed": sum(1 for t in tasks if t.status.state == TaskState.FAILED),
-            }
+            agent_name = self.agent.name
+            total = len(tasks)
+            working = sum(1 for t in tasks if t.status.state == TaskState.WORKING)
+            completed = sum(1 for t in tasks if t.status.state == TaskState.COMPLETED)
+            failed = sum(1 for t in tasks if t.status.state == TaskState.FAILED)
+            lines = [
+                f"# HELP a2a_tasks_total Total tasks handled by agent.",
+                f"# TYPE a2a_tasks_total counter",
+                f'a2a_tasks_total{{agent="{agent_name}"}} {total}',
+                f"# HELP a2a_tasks_working Currently working tasks.",
+                f"# TYPE a2a_tasks_working gauge",
+                f'a2a_tasks_working{{agent="{agent_name}"}} {working}',
+                f"# HELP a2a_tasks_completed Completed tasks.",
+                f"# TYPE a2a_tasks_completed counter",
+                f'a2a_tasks_completed{{agent="{agent_name}"}} {completed}',
+                f"# HELP a2a_tasks_failed Failed tasks.",
+                f"# TYPE a2a_tasks_failed counter",
+                f'a2a_tasks_failed{{agent="{agent_name}"}} {failed}',
+                f"# HELP a2a_up Whether the agent is up.",
+                f"# TYPE a2a_up gauge",
+                f'a2a_up{{agent="{agent_name}"}} 1',
+            ]
+            return PlainTextResponse("\n".join(lines) + "\n")
 
         return app
 

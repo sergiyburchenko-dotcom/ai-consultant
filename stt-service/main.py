@@ -8,7 +8,7 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, PlainTextResponse
 from fastapi.exceptions import HTTPException as FastAPIHTTPException
 
 from api.endpoints import transcribe
@@ -137,3 +137,21 @@ async def root():
 @app.get("/health")
 async def health():
     return {"status": "healthy" if transcriber.is_loaded() else "degraded", "version": settings.VERSION}
+
+
+@app.get("/metrics")
+async def metrics():
+    """Prometheus metrics endpoint."""
+    loaded = transcriber.is_loaded()
+    lines = [
+        "# HELP stt_up Whether the STT service is up.",
+        "# TYPE stt_up gauge",
+        f"stt_up {1 if loaded else 0}",
+        "# HELP stt_model_loaded Whether the whisper model is loaded.",
+        "# TYPE stt_model_loaded gauge",
+        f"stt_model_loaded {1 if loaded else 0}",
+        "# HELP stt_version_info STT service version.",
+        "# TYPE stt_version_info gauge",
+        f'stt_version_info{{version="{settings.VERSION}"}} 1',
+    ]
+    return PlainTextResponse("\n".join(lines) + "\n")

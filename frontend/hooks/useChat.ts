@@ -22,6 +22,8 @@ export function useChat() {
 
   const wsRef = useRef<WebSocket | null>(null);
   const handleChunkRef = useRef<(chunk: ChatChunk) => void>(() => {});
+  const reconnectDelayRef = useRef(1000);
+  const reconnectTimerRef = useRef<NodeJS.Timeout | null>(null);
   const [connected, setConnected] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -95,13 +97,16 @@ export function useChat() {
     ws.onopen = () => {
       setConnected(true);
       setError(null);
+      reconnectDelayRef.current = 1000;
     };
 
     ws.onclose = () => {
       setConnected(false);
-      setTimeout(() => {
+      const delay = Math.min(reconnectDelayRef.current, 30000);
+      reconnectDelayRef.current = delay * 2;
+      reconnectTimerRef.current = setTimeout(() => {
         if (!wsRef.current || wsRef.current === ws) connect();
-      }, 3000);
+      }, delay);
     };
 
     ws.onerror = (e) => {
@@ -132,6 +137,9 @@ export function useChat() {
   useEffect(() => {
     connect();
     return () => {
+      if (reconnectTimerRef.current) {
+        clearTimeout(reconnectTimerRef.current);
+      }
       if (wsRef.current) {
         wsRef.current.close();
         wsRef.current = null;

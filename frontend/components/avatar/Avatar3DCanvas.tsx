@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef, useCallback } from "react";
 import { Canvas, useThree } from "@react-three/fiber";
 import { OrbitControls, Environment } from "@react-three/drei";
+import * as THREE from "three";
 import { useAvatarAudio } from "@/hooks/useAvatarAudio";
 import { useLipSync } from "@/hooks/useLipSync";
 import { VRMAvatar } from "./VRMAvatar";
@@ -47,6 +48,24 @@ function Scene({
 }) {
   const { analyserNode, play, stop, isPlaying } = useAvatarAudio();
   const lipSyncData = useLipSync({ analyserNode, enabled: isPlaying });
+  const controlsRef = useRef<any>(null);
+  const { camera } = useThree();
+
+  const handleBoundsReady = useCallback(
+    (center: THREE.Vector3, size: THREE.Vector3) => {
+      const targetY = center.y;
+      const dist = Math.max(size.y * 1.5, 2.0);
+
+      if (controlsRef.current) {
+        controlsRef.current.target.set(0, targetY, 0);
+        controlsRef.current.update();
+      }
+
+      camera.position.set(0, targetY + 0.2, -dist);
+      camera.lookAt(0, targetY, 0);
+    },
+    [camera],
+  );
 
   useEffect(() => {
     if (audioBlob && isSpeaking) {
@@ -76,9 +95,10 @@ function Scene({
       <directionalLight position={[1, 1, 1]} intensity={0.8} />
       <directionalLight position={[-1, 0.5, -1]} intensity={0.3} />
 
-      <VRMAvatar url={vrmUrl} lipSyncData={lipSyncData} blink={true} />
+      <VRMAvatar url={vrmUrl} lipSyncData={lipSyncData} blink={true} onBoundsReady={handleBoundsReady} />
 
       <OrbitControls
+        ref={controlsRef}
         target={[0, 1.2, 0]}
         enablePan={false}
         enableZoom={true}

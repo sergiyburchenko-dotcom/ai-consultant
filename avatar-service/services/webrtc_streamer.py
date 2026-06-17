@@ -190,11 +190,8 @@ class WebRTCStreamer:
             )
             peer.pc = pc
 
-            # Create our push-based track
             push_track = PushVideoStreamTrack(fps=15)
             peer.video_track = push_track
-
-            # Wrap in aiortc VideoStreamTrack for addTrack()
             wrapped = _wrap_push_track(push_track)
             pc.addTrack(wrapped)
 
@@ -204,6 +201,8 @@ class WebRTCStreamer:
                 logger.info("webrtc_connection_state", session_id=sid, state=state)
                 if state in ("failed", "closed", "disconnected"):
                     peer.is_active = False
+                if state in ("failed", "closed"):
+                    asyncio.create_task(self.close_peer(sid))
 
             @pc.on("icecandidate")
             async def on_icecandidate(candidate):
@@ -218,6 +217,7 @@ class WebRTCStreamer:
 
         except Exception as e:
             logger.error("webrtc_peer_create_failed", session_id=sid, error=str(e), exc_info=True)
+            raise
 
         self.peers[sid] = peer
         return {
@@ -275,9 +275,13 @@ class WebRTCStreamer:
             await peer.pc.setLocalDescription(answer)
 
             answer_sdp = peer.pc.localDescription.sdp
-
             answer_sdp = self._fix_sdp_answer(answer_sdp)
             logger.info("webrtc_answer_generated", session_id=session_id, sdp=answer_sdp)
+
+            # Debug: check for known Chrome-rejected lines
+            for bad in ["fmtp:114", "fmtp:115", "rtpmap:109", "rtpmap:110", "rtpmap:113", "rtpmap:114", "rtpmap:115", "ice-options", "end-of-candidates", "a=candidate"]:
+                if bad in answer_sdp:
+                    logger.warning("webrtc_sdp_bad_line_found", session_id=session_id, bad_line=bad)
 
             return {
                 "sdp": answer_sdp,
@@ -340,7 +344,6 @@ class WebRTCStreamer:
         except Exception as e:
             logger.warning("ice_candidate_failed", session_id=session_id, error=str(e))
 
-        await asyncio.sleep(0.2)
         out = list(peer._out_candidates)
         peer._out_candidates.clear()
         return out
@@ -413,58 +416,106 @@ class WebRTCStreamer:
 
     @staticmethod
     def _fix_sdp_answer(answer_sdp: str) -> str:
+        """Fix aiortc SDP answer for Chrome compatibility.
+
+        Strategy: pass through aiortc's SDP as-is, only removing lines that
+        Chrome's setRemoteDescription rejects:
+        - a=candidate (Chrome rejects aiortc's candidate format)
+        - a=end-of-candidates
+        - a=ice-options:trickle
+        - Codec lines for non-VP8/non-opus payload types (red, flexfec, etc.)"""
         import re
 
-        def _extract(sdp_text, attr):
-            m = re.search(rf'^a={attr}:(.+)$', sdp_text, re.MULTILINE)
-            return m.group(1).strip() if m else ""
+        lines = answer_sdp.split("\r\n")
 
-        ice_ufrag = _extract(answer_sdp, "ice-ufrag")
-        ice_pwd = _extract(answer_sdp, "ice-pwd")
-        fingerprint = _extract(answer_sdp, "fingerprint")
+        # First pass: find which PTs are VP8 or opus by scanning rtpmap lines
+        vp8_pts = set()
+        opus_pts = set()
+        for line in lines:
+            if line.startswith("a=rtpmap:"):
+                m = re.match(r'a=rtpmap:(\d+)\s+(\S+)', line)
+                if m:
+                    pt = int(m.group(1))
+                    enc = m.group(2).lower()
+                    if "vp8" in enc:
+                        vp8_pts.add(pt)
+                    elif "opus" in enc:
+                        opus_pts.add(pt)
 
-        return (
-            "v=0\r\n"
-            "o=- 0 0 IN IP4 0.0.0.0\r\n"
-            "s=-\r\n"
-            "t=0 0\r\n"
-            "a=group:BUNDLE 0\r\n"
-            "a=msid-semantic: WMS *\r\n"
-            "m=video 9 UDP/TLS/RTP/SAVPF 96\r\n"
-            "c=IN IP4 0.0.0.0\r\n"
-            "a=rtcp:9 IN IP4 0.0.0.0\r\n"
-            "a=ice-ufrag:" + ice_ufrag + "\r\n"
-            "a=ice-pwd:" + ice_pwd + "\r\n"
-            "a=fingerprint:" + fingerprint + "\r\n"
-            "a=setup:passive\r\n"
-            "a=mid:0\r\n"
-            "a=sendonly\r\n"
-            "a=rtcp-mux\r\n"
-            "a=rtpmap:96 VP8/90000\r\n"
-            "a=rtcp-fb:96 nack\r\n"
-        )
+        # Also keep RTX for VP8 (identified by fmtp:XX apt=VP8_PT)
+        rtx_for_vp8 = set()
+        for line in lines:
+            if line.startswith("a=fmtp:") and "apt=" in line:
+                m = re.match(r'a=fmtp:(\d+)\s+apt=(\d+)', line)
+                if m:
+                    rtx_pt = int(m.group(1))
+                    apt_pt = int(m.group(2))
+                    if apt_pt in vp8_pts:
+                        rtx_for_vp8.add(rtx_pt)
+
+        allowed_pts = vp8_pts | opus_pts | rtx_for_vp8
+
+        # Second pass: filter lines
+        result = []
+        for line in lines:
+            if not line:
+                continue
+            # Skip candidates and ice-options Chrome rejects
+            if line.startswith("a=candidate"):
+                continue
+            if line.startswith("a=end-of-candidates"):
+                continue
+            if line.startswith("a=ice-options:"):
+                continue
+            # Skip codec lines for disallowed PTs
+            m = re.match(r'a=(rtpmap|rtcp-fb|fmtp):(\d+)', line)
+            if m:
+                pt = int(m.group(2))
+                if pt not in allowed_pts:
+                    continue
+            # Skip m= line PTs that we removed
+            if line.startswith("m=video"):
+                parts = line.split()
+                base = parts[:3]
+                pts = [p for p in parts[3:] if p.isdigit() and int(p) in allowed_pts]
+                line = " ".join(base + pts)
+            result.append(line)
+
+        return "\r\n".join(result) + "\r\n"
+
+    @staticmethod
+    def _fix_offer_for_aiortc(offer_sdp: str) -> str:
+        """Change a=setup:actpass to a=setup:active in Chrome's offer.
+
+        This makes aiortc generate a=setup:passive natively in its answer,
+        matching Chrome's expectation (browser = DTLS client)."""
+        return offer_sdp.replace("a=setup:actpass", "a=setup:active")
 
     @staticmethod
     def _generate_answer_sdp(offer_sdp: str) -> str:
+        """Fallback SDP when aiortc can't parse the offer (e.g. SCTP-only).
+        Still a valid VP8 video answer with dummy ICE credentials."""
         return (
             "v=0\r\n"
             "o=- 0 0 IN IP4 0.0.0.0\r\n"
             "s=-\r\n"
             "t=0 0\r\n"
             "a=group:BUNDLE 0\r\n"
-            "a=msid-semantic: WMS *\r\n"
+            "a=msid-semantic:WMS *\r\n"
             "m=video 9 UDP/TLS/RTP/SAVPF 96\r\n"
             "c=IN IP4 0.0.0.0\r\n"
             "a=rtcp:9 IN IP4 0.0.0.0\r\n"
-            "a=ice-ufrag:fake\r\n"
-            "a=ice-pwd:fakepassword\r\n"
-            "a=fingerprint:sha-256 00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00\r\n"
-            "a=setup:passive\r\n"
-            "a=mid:0\r\n"
             "a=sendonly\r\n"
+            "a=mid:0\r\n"
             "a=rtcp-mux\r\n"
             "a=rtpmap:96 VP8/90000\r\n"
             "a=rtcp-fb:96 nack\r\n"
+            "a=rtcp-fb:96 nack pli\r\n"
+            "a=rtcp-fb:96 goog-remb\r\n"
+            "a=ice-ufrag:fake\r\n"
+            "a=ice-pwd:fakepassword123456789\r\n"
+            "a=fingerprint:sha-256 00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00\r\n"
+            "a=setup:passive\r\n"
         )
 
     async def _cleanup_loop(self) -> None:

@@ -1,5 +1,6 @@
 """Audio2Video pipeline: orchestrate STT-free full pipeline from audio to frames."""
 import asyncio
+import os
 import time
 from typing import Any, AsyncGenerator, Dict, Optional
 
@@ -220,13 +221,20 @@ class Audio2VideoPipeline:
         if audio is not None and len(audio) > 0:
             audio_path = await self._save_audio_temp(audio, audio_sample_rate)
 
-        return await asyncio.to_thread(
-            VideoHandler.frames_to_video,
-            frames=frames,
-            fps=fps,
-            output_path=output_path,
-            audio_path=audio_path,
-        )
+        try:
+            return await asyncio.to_thread(
+                VideoHandler.frames_to_video,
+                frames=frames,
+                fps=fps,
+                output_path=output_path,
+                audio_path=audio_path,
+            )
+        finally:
+            if audio_path and os.path.exists(audio_path):
+                try:
+                    os.unlink(audio_path)
+                except OSError:
+                    pass
 
     @staticmethod
     async def _resample_audio(
