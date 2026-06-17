@@ -4,14 +4,16 @@ import { useState } from "react";
 import { Header } from "@/components/layout/Header";
 import { ChatContainer } from "@/components/chat/ChatContainer";
 import { AvatarPlayer } from "@/components/avatar/AvatarPlayer";
+import { AvatarSelector } from "@/components/avatar/AvatarSelector";
 import { useSettingsStore } from "@/lib/store/settings";
 import { useAutoTts } from "@/hooks/useAutoTts";
 import { cn } from "@/lib/utils";
-import { MessageSquare, X } from "lucide-react";
+import { MessageSquare, X, Settings } from "lucide-react";
 
 export default function ChatPage() {
   const avatarEnabled = useSettingsStore((s) => s.avatarEnabled);
   const [showAvatar, setShowAvatar] = useState(avatarEnabled);
+  const [showSelector, setShowSelector] = useState(false);
   const { audioBlob, isSpeaking } = useAutoTts();
 
   return (
@@ -32,7 +34,21 @@ export default function ChatPage() {
               "w-[480px] flex-shrink-0",
             )}
           >
-            <AvatarPlayer audioBlob={audioBlob} isSpeaking={isSpeaking} />
+            <div className="relative h-full">
+              <AvatarPlayer audioBlob={audioBlob} isSpeaking={isSpeaking} />
+              <button
+                onClick={() => setShowSelector((s) => !s)}
+                className="absolute left-3 top-3 z-20 flex h-8 w-8 items-center justify-center rounded-full bg-black/50 text-white hover:bg-black/70"
+                title="Вибрати аватар"
+              >
+                <Settings className="h-4 w-4" />
+              </button>
+              {showSelector && (
+                <div className="absolute inset-x-3 top-14 bottom-3 z-20 overflow-y-auto rounded-lg bg-white p-3 shadow-xl dark:bg-gray-900">
+                  <AvatarSelector />
+                </div>
+              )}
+            </div>
           </div>
         )}
 
