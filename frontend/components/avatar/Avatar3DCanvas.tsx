@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect } from "react";
-import { Canvas } from "@react-three/fiber";
+import { useEffect, useRef } from "react";
+import { Canvas, useThree } from "@react-three/fiber";
 import { OrbitControls, Environment } from "@react-three/drei";
 import { useAvatarAudio } from "@/hooks/useAvatarAudio";
 import { useLipSync } from "@/hooks/useLipSync";
 import { VRMAvatar } from "./VRMAvatar";
+import * as THREE from "three";
 
 interface Avatar3DCanvasProps {
   vrmUrl: string;
@@ -22,7 +23,7 @@ export default function Avatar3DCanvas({
 }: Avatar3DCanvasProps) {
   return (
     <Canvas
-      camera={{ position: [0, 1.4, 2.5], fov: 40 }}
+      camera={{ position: [0, 1.3, 2.2], fov: 35 }}
       gl={{ antialias: true, alpha: true }}
       style={{ background: "transparent", width: "100%", height: "100%" }}
       onCreated={({ gl }) => {
@@ -76,9 +77,12 @@ function Scene({
       <directionalLight position={[1, 1, 1]} intensity={0.8} />
       <directionalLight position={[-1, 0.5, -1]} intensity={0.3} />
 
-      <VRMAvatar url={vrmUrl} lipSyncData={lipSyncData} blink={true} />
+      <group rotation={[0, Math.PI, 0]}>
+        <VRMAvatar url={vrmUrl} lipSyncData={lipSyncData} blink={true} />
+      </group>
 
       <OrbitControls
+        target={[0, 1.2, 0]}
         enablePan={false}
         enableZoom={true}
         minDistance={1}
