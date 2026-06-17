@@ -31,25 +31,25 @@ class JSONRPCError(BaseModel):
 
 class JSONRPCRequest(BaseModel):
     jsonrpc: str = "2.0"
-    id: str
+    id: Any
     method: str
     params: Optional[Dict[str, Any]] = None
 
 
 class JSONRPCResponse(BaseModel):
     jsonrpc: str = "2.0"
-    id: str
+    id: Any
     result: Optional[Any] = None
     error: Optional[JSONRPCError] = None
 
     @classmethod
-    def success(cls, id: str, result: Any) -> "JSONRPCResponse":
+    def success(cls, id: Any, result: Any) -> "JSONRPCResponse":
         return cls(id=id, result=result)
 
     @classmethod
     def failure(
         cls,
-        id: str,
+        id: Any,
         code: int,
         message: str,
         data: Any = None,
