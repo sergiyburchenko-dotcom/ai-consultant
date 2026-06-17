@@ -1,12 +1,11 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 import { Canvas, useThree } from "@react-three/fiber";
 import { OrbitControls, Environment } from "@react-three/drei";
 import { useAvatarAudio } from "@/hooks/useAvatarAudio";
 import { useLipSync } from "@/hooks/useLipSync";
 import { VRMAvatar } from "./VRMAvatar";
-import * as THREE from "three";
 
 interface Avatar3DCanvasProps {
   vrmUrl: string;
