@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useCallback } from "react";
+import { useEffect, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import { GLTFLoader, GLTF } from "three/addons/loaders/GLTFLoader.js";
 import { VRMLoaderPlugin, VRM, VRMUtils } from "@pixiv/three-vrm";
@@ -21,14 +21,20 @@ export function VRMAvatar({
   onLoaded,
   onError,
 }: VRMAvatarProps) {
-  const { scene } = useThree();
+  const { scene, camera } = useThree();
   const vrmRef = useRef<VRM | null>(null);
   const blinkTimerRef = useRef(0);
   const nextBlinkRef = useRef(3 + Math.random() * 4);
   const isBlinkingRef = useRef(false);
+  const cameraAdjustedRef = useRef(false);
+  const onLoadedRef = useRef(onLoaded);
+  const onErrorRef = useRef(onError);
+  onLoadedRef.current = onLoaded;
+  onErrorRef.current = onError;
 
   useEffect(() => {
     let cancelled = false;
+    cameraAdjustedRef.current = false;
 
     const loader = new GLTFLoader();
     loader.register((parser) => new VRMLoaderPlugin(parser));
@@ -40,7 +46,7 @@ export function VRMAvatar({
 
         const vrm = gltf.userData.vrm as VRM;
         if (!vrm) {
-          onError?.(new Error("Failed to load VRM model"));
+          onErrorRef.current?.(new Error("Failed to load VRM model"));
           return;
         }
 
@@ -55,13 +61,12 @@ export function VRMAvatar({
 
         scene.add(vrm.scene);
         vrmRef.current = vrm;
-
-        onLoaded?.(vrm);
+        onLoadedRef.current?.(vrm);
       },
       undefined,
       (error) => {
         if (!cancelled) {
-          onError?.(error instanceof Error ? error : new Error(String(error)));
+          onErrorRef.current?.(error instanceof Error ? error : new Error(String(error)));
         }
       },
     );
@@ -73,11 +78,25 @@ export function VRMAvatar({
         vrmRef.current = null;
       }
     };
-  }, [url, scene, onLoaded, onError]);
+  }, [url, scene]);
 
   useFrame((_, delta) => {
     const vrm = vrmRef.current;
     if (!vrm) return;
+
+    if (!cameraAdjustedRef.current) {
+      cameraAdjustedRef.current = true;
+
+      const box = new THREE.Box3().setFromObject(vrm.scene);
+      const center = box.getCenter(new THREE.Vector3());
+      const size = box.getSize(new THREE.Vector3());
+
+      const targetY = center.y;
+      const dist = Math.max(size.y * 1.5, 2.0);
+
+      camera.position.set(0, targetY + 0.2, -dist);
+      camera.lookAt(0, targetY, 0);
+    }
 
     const em = vrm.expressionManager;
     if (!em) return;
