@@ -4,7 +4,6 @@ import { useEffect } from "react";
 import { Canvas } from "@react-three/fiber";
 import { OrbitControls, Environment } from "@react-three/drei";
 import { useAvatarAudio } from "@/hooks/useAvatarAudio";
-import { useLipSync } from "@/hooks/useLipSync";
 import { GLBAvatar } from "./GLBAvatar";
 
 interface Avatar3DCanvasProps {
@@ -45,8 +44,7 @@ function Scene({
   isSpeaking?: boolean;
   muted: boolean;
 }) {
-  const { analyserNode, play, stop, isPlaying } = useAvatarAudio();
-  const lipSyncData = useLipSync({ analyserNode, enabled: isPlaying });
+  const { analyserNode, lipSyncData, play, stop, isPlaying } = useAvatarAudio();
 
   useEffect(() => {
     if (audioBlob && isSpeaking) {
@@ -76,7 +74,7 @@ function Scene({
       <directionalLight position={[1, 1, 1]} intensity={0.8} />
       <directionalLight position={[-1, 0.5, -1]} intensity={0.3} />
 
-      <GLBAvatar url={vrmUrl} lipSyncData={lipSyncData} />
+      <GLBAvatar url={vrmUrl} lipSyncData={lipSyncData || undefined} />
 
       <OrbitControls
         target={[0, 1.0, 0]}
