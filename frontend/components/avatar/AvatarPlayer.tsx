@@ -95,20 +95,6 @@ export function AvatarPlayer({
       return;
     }
 
-    const checkVrm = async () => {
-      try {
-        const resp = await fetch("/models/avatar.vrm", { method: "HEAD" });
-        if (resp.ok) {
-          setVrmUrl("/models/avatar.vrm");
-          setAvatarMode("3d");
-          return;
-        }
-      } catch {}
-      setAvatarMode("2d");
-    };
-
-    checkVrm();
-
     const fetchAvatar = async () => {
       try {
         const data = await fetch("/avatar/api/v1/avatars/").then((r) =>
@@ -125,6 +111,7 @@ export function AvatarPlayer({
       }
     };
     fetchAvatar();
+    setAvatarMode("2d");
   }, [avatarEnabled, selectedAvatarId]);
 
   const animateRest = useCallback(
@@ -187,7 +174,7 @@ export function AvatarPlayer({
         animateRest(audioBlob);
       }
     }
-  }, [audioBlob, isSpeaking, wsActive, avatarMode]);
+  }, [audioBlob, isSpeaking, wsActive, avatarMode, animateRest]);
 
   useEffect(() => {
     if (frames.length <= 1) return;

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { Canvas } from "@react-three/fiber";
 import { OrbitControls, Environment } from "@react-three/drei";
 import { useAvatarAudio } from "@/hooks/useAvatarAudio";
@@ -45,6 +45,7 @@ function Scene({
   muted: boolean;
 }) {
   const { analyserNode, lipSyncData, play, stop, isPlaying } = useAvatarAudio();
+  const gainRef = useRef<GainNode | null>(null);
 
   useEffect(() => {
     if (audioBlob && isSpeaking) {
@@ -55,18 +56,29 @@ function Scene({
   }, [audioBlob, isSpeaking, play, stop]);
 
   useEffect(() => {
-    if (analyserNode) {
-      const ctx = analyserNode.context as AudioContext;
+    if (!analyserNode) return;
+    const ctx = analyserNode.context as AudioContext;
+
+    if (!gainRef.current) {
       const gain = ctx.createGain();
       gain.gain.value = muted ? 0 : 1;
       analyserNode.connect(gain);
       gain.connect(ctx.destination);
-      return () => {
-        try { analyserNode.disconnect(gain); } catch {}
-        try { gain.disconnect(); } catch {}
-      };
+      gainRef.current = gain;
+    } else {
+      gainRef.current.gain.value = muted ? 0 : 1;
     }
   }, [analyserNode, muted]);
+
+  useEffect(() => {
+    return () => {
+      if (gainRef.current) {
+        try { analyserNode?.disconnect(gainRef.current); } catch {}
+        try { gainRef.current.disconnect(); } catch {}
+        gainRef.current = null;
+      }
+    };
+  }, []);
 
   return (
     <>

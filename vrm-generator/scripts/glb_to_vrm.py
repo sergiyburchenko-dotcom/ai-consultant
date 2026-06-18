@@ -370,7 +370,7 @@ def setup_vrm_humanoid(arm_obj):
 
     # Store mapping as custom property on the armature
     # The VRM addon reads this during export
-    arm_obj[" humanoid_bone_names"] = bone_mapping
+    arm_obj["humanoid_bone_names"] = bone_mapping
 
     print(f"[VRM] Set humanoid bone mapping for {len(bone_mapping)} bones")
 
@@ -423,6 +423,24 @@ def glb_to_vrm(glb_path: str, vrm_path: str, enable_rig: bool = True):
         raise RuntimeError("No mesh object found in imported GLB")
 
     print(f"[VRM] Using mesh: {mesh_obj.name}")
+
+    # Decimate mesh for WebGL compatibility
+    decimate_target_faces = 15000
+    mesh_data = mesh_obj.data
+    current_faces = len(mesh_data.polygons)
+    print(f"[VRM] Mesh has {len(mesh_data.vertices)} vertices, {current_faces} faces")
+
+    if current_faces > decimate_target_faces:
+        ratio = decimate_target_faces / current_faces
+        print(f"[VRM] Decimating mesh to ~{decimate_target_faces} faces (ratio={ratio:.3f})")
+        decimate_mod = mesh_obj.modifiers.new(name="Decimate", type="DECIMATE")
+        decimate_mod.ratio = ratio
+        bpy.context.view_layer.objects.active = mesh_obj
+        mesh_obj.select_set(True)
+        bpy.ops.object.modifier_apply(modifier=decimate_mod.name)
+        new_verts = len(mesh_obj.data.vertices)
+        new_faces = len(mesh_obj.data.polygons)
+        print(f"[VRM] After decimation: {new_verts} vertices, {new_faces} faces")
 
     # Fix materials
     for mat in bpy.data.materials:

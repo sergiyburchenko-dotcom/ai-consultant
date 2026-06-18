@@ -4,8 +4,6 @@
 # Multi-agent system з LivePortrait, A2A protocol, та Kubernetes-style architecture
 # Self-hosted на Ubuntu з NVIDIA GPU
 
-version: '3.8'
-
 # ============================================
 # Networks
 # ============================================
@@ -89,6 +87,7 @@ services:
       dockerfile: Dockerfile
       args:
         NEXT_PUBLIC_INTERNAL_TOKEN: ${NEXT_PUBLIC_INTERNAL_TOKEN:-6277942464a91f94b34a88bbd58bb8689cb70b6c26e4dfa6f482dd9825df82af}
+        NEXT_PUBLIC_DEFAULT_AVATAR: "vrm:default_head_avatar"
     container_name: ai-consultant-frontend
     ports:
       - "3000:3000"
@@ -666,7 +665,7 @@ services:
       - agent-network
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD:-changeme}", "ping"]
       interval: 10s
       timeout: 5s
       retries: 3

@@ -93,8 +93,10 @@ class RAGClient:
             for i, doc in enumerate(documents):
                 # ChromaDB returns L2 distance; convert to similarity
                 distance = distances[i] if i < len(distances) else 1.0
-                # Cosine similarity: 1 - (L2_normalized^2 / 2)
-                score = max(0.0, 1.0 - (distance / 2.0))
+                # For L2 with normalized vectors: distance ∈ [0,2], similarity = 1 - dist/2
+                # For cosine distance: distance ∈ [0,2], similarity = 1 - dist
+                # Use conservative formula that works for both
+                score = max(0.0, min(1.0, 1.0 - (distance / 2.0)))
 
                 if score < self.score_threshold:
                     continue

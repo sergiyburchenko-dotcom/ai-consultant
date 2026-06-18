@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useChatStore } from "@/lib/store/chat";
 import { useSettingsStore } from "@/lib/store/settings";
-import { useAudioPlayback } from "./useAudioPlayback";
 import { ttsApi } from "@/lib/api/tts";
 
 export function useAutoTts() {
@@ -19,19 +18,12 @@ export function useAutoTts() {
   const wasStreamingRef = useRef(false);
   const lastStreamingMsgIdRef = useRef<string | null>(null);
 
-  const { play, stop: stopPlayback } = useAudioPlayback({
-    onStart: () => setIsSpeaking(true),
-    onEnd: () => setIsSpeaking(false),
-    onError: () => setIsSpeaking(false),
-  });
-
-  const playRef = useRef(play);
-  playRef.current = play;
-
   useEffect(() => {
     const msgId = useChatStore.getState().streamingMessageId;
     if (isStreaming && msgId) {
       lastStreamingMsgIdRef.current = msgId;
+      setIsSpeaking(false);
+      setAudioBlob(undefined);
     }
   }, [isStreaming]);
 
@@ -67,7 +59,7 @@ export function useAutoTts() {
           })
           .then((blob) => {
             setAudioBlob(blob);
-            return playRef.current(blob);
+            setIsSpeaking(true);
           })
           .catch(() => {})
           .finally(() => {
@@ -80,7 +72,6 @@ export function useAutoTts() {
   }, [isStreaming, ttsEnabled, ttsVoice, ttsSpeed]);
 
   const stop = () => {
-    stopPlayback();
     setIsSpeaking(false);
     setAudioBlob(undefined);
   };

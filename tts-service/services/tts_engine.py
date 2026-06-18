@@ -130,7 +130,12 @@ class SileroTTS:
 
         # Defaults
         speaker = speaker or settings.DEFAULT_SPEAKER
-        # Silero v4_ua only supports mykyta and random
+        # Map frontend voice names to Silero v4_uk speakers
+        speaker_map = {
+            "uk_ua_001": "mykyta",
+            "uk_ua_002": "random",
+        }
+        speaker = speaker_map.get(speaker, speaker)
         valid_speakers = {"mykyta", "random"}
         if speaker not in valid_speakers:
             speaker = "mykyta"
