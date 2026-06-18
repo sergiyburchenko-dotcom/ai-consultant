@@ -103,9 +103,31 @@ export function useAvatarAudio(): UseAvatarAudioReturn {
 
   const startLipSyncLoop = useCallback(() => {
     const update = () => {
-      if (lipSyncRef.current) {
+      // If HeadAudio provides values, use them
+      if (lipSyncRef.current && (lipSyncRef.current.aa > 0.01 || lipSyncRef.current.ih > 0.01)) {
         setLipSyncData({ ...lipSyncRef.current });
+      } else if (analyserRef.current) {
+        // Fallback: frequency analysis from AnalyserNode
+        const analyser = analyserRef.current;
+        const dataArray = new Uint8Array(analyser.frequencyBinCount);
+        analyser.getByteFrequencyData(dataArray);
+
+        // Simple frequency band mapping to mouth shapes
+        const low = dataArray.slice(0, 8).reduce((a, b) => a + b, 0) / (8 * 255);
+        const mid = dataArray.slice(8, 32).reduce((a, b) => a + b, 0) / (24 * 255);
+        const high = dataArray.slice(32, 64).reduce((a, b) => a + b, 0) / (32 * 255);
+
+        const aa = Math.min(1, low * 2.5);
+        const oh = Math.min(1, mid * 2.0);
+        const ee = Math.min(1, high * 3.0);
+
+        if (aa > 0.05 || oh > 0.05 || ee > 0.05) {
+          setLipSyncData({ aa, ih: ee * 0.5, ou: oh * 0.6, ee, oh });
+        } else {
+          setLipSyncData(null);
+        }
       }
+
       animFrameRef.current = requestAnimationFrame(update);
     };
     animFrameRef.current = requestAnimationFrame(update);
@@ -143,28 +165,25 @@ export function useAvatarAudio(): UseAvatarAudioReturn {
         // Reset lip sync values
         lipSyncRef.current = { aa: 0, ih: 0, ou: 0, ee: 0, oh: 0 };
 
+        // Get analyser for fallback lip-sync
+        const analyser = getAnalyser();
+
         if (headaudio) {
-          // Connect: source → HeadAudio (analysis) → destination (playback)
+          // HeadAudio is analysis-only (no audio output)
+          // Connect: source → HeadAudio (viseme detection)
           source.connect(headaudio);
-          headaudio.connect(ctx.destination);
+        }
 
-          // Also connect analyser for fallback
-          const analyser = getAnalyser();
-          if (analyser) {
-            source.connect(analyser);
-            analyser.connect(ctx.destination);
-          }
+        // Always start lip-sync loop (HeadAudio or fallback frequency analysis)
+        startLipSyncLoop();
 
-          startLipSyncLoop();
+        // Audio playback: source → analyser → (Avatar3DCanvas handles gain→destination)
+        // The analyser also provides fallback lip-sync via frequency analysis
+        if (analyser) {
+          source.connect(analyser);
+          // Don't connect to destination here — Avatar3DCanvas does it via gain node
         } else {
-          // Fallback: use AnalyserNode
-          const analyser = getAnalyser();
-          if (analyser) {
-            source.connect(analyser);
-            analyser.connect(ctx.destination);
-          } else {
-            source.connect(ctx.destination);
-          }
+          source.connect(ctx.destination);
         }
 
         source.onended = () => {
