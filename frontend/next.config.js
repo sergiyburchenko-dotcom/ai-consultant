@@ -21,6 +21,7 @@ const nextConfig = {
       { source: "/api/avatar/:path*", destination: `${avatarUrl}/api/v1/:path*` },
       { source: "/api/stt/:path*", destination: `${sttUrl}/api/v1/:path*` },
       { source: "/api/tts/:path*", destination: `${ttsUrl}/api/v1/:path*` },
+      { source: "/avatar/:path*", destination: `${avatarUrl}/:path*` },
     ];
   },
   async headers() {

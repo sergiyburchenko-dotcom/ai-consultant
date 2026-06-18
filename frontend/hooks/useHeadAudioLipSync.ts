@@ -57,8 +57,15 @@ export function useHeadAudioLipSync(): UseHeadAudioLipSyncReturn {
     if (headAudioRef.current) return;
 
     try {
-      // Import HeadAudio module
-      const { HeadAudioNode } = await import("/headaudio/headaudio.mjs");
+      // Import HeadAudio module (runtime, not webpack-resolved)
+      const url = `${window.location.origin}/headaudio/headaudio.mjs`;
+      const resp2 = await fetch(url);
+      const text = await resp2.text();
+      const blob = new Blob([text], { type: "application/javascript" });
+      const blobUrl = URL.createObjectURL(blob);
+      const mod = await import(/* webpackIgnore: true */ blobUrl);
+      URL.revokeObjectURL(blobUrl);
+      const { HeadAudioNode } = mod;
 
       // Register worklet processor
       await audioContext.audioWorklet.addModule(WORKLET_URL);

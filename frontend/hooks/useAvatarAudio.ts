@@ -13,6 +13,19 @@ interface UseAvatarAudioReturn {
 const MODEL_URL = "/headaudio/model-en-mixed.bin";
 const WORKLET_URL = "/headaudio/headworklet.mjs";
 
+// Dynamic import helper that works with webpack
+async function importHeadAudio(): Promise<any> {
+  const url = `${typeof window !== "undefined" ? window.location.origin : ""}/headaudio/headaudio.mjs`;
+  const resp = await fetch(url);
+  const text = await resp.text();
+  // Evaluate the module code
+  const blob = new Blob([text], { type: "application/javascript" });
+  const blobUrl = URL.createObjectURL(blob);
+  const mod = await import(/* webpackIgnore: true */ blobUrl);
+  URL.revokeObjectURL(blobUrl);
+  return mod;
+}
+
 export function useAvatarAudio(): UseAvatarAudioReturn {
   const audioCtxRef = useRef<AudioContext | null>(null);
   const sourceRef = useRef<AudioBufferSourceNode | null>(null);
@@ -49,7 +62,8 @@ export function useAvatarAudio(): UseAvatarAudioReturn {
     if (headAudioRef.current) return headAudioRef.current;
 
     try {
-      const { HeadAudioNode } = await import("/headaudio/headaudio.mjs");
+      const mod = await importHeadAudio();
+      const HeadAudioNode = mod.HeadAudioNode;
       await ctx.audioWorklet.addModule(WORKLET_URL);
 
       const headaudio = new HeadAudioNode(ctx, {
@@ -65,7 +79,7 @@ export function useAvatarAudio(): UseAvatarAudioReturn {
       await headaudio.loadModel(buffer);
 
       headaudio.onvalue = (key: string, value: number) => {
-        const visemeMap: Record<string, keyof typeof lipSyncRef.current!> = {
+        const visemeMap: Record<string, string> = {
           viseme_aa: "aa",
           viseme_I: "ih",
           viseme_U: "ou",
@@ -74,7 +88,7 @@ export function useAvatarAudio(): UseAvatarAudioReturn {
         };
         const target = visemeMap[key];
         if (target && lipSyncRef.current) {
-          (lipSyncRef.current as any)[target] = value;
+          (lipSyncRef.current as Record<string, number>)[target] = value;
         }
       };
 
