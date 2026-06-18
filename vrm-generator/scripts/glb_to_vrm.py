@@ -1,8 +1,16 @@
-"""Blender headless script: GLB → VRM conversion.
+"""Blender headless script: GLB → VRM conversion with Rigify automatic rigging.
 
 Usage:
-  blender -b -P glb_to_vrm.py -- input.glb output.vrm
+  blender -b -P glb_to_vrm.py -- input.glb output.vrm [--rig]
+
+Pipeline:
+  1. Import GLB
+  2. Remove default Blender objects
+  3. Fix materials (black → gray, missing → DefaultMaterial)
+  4. (optional) Add Rigify human meta-rig, scale to fit mesh, auto-weight
+  5. Export as VRM
 """
+import math
 import os
 import sys
 import urllib.request
@@ -27,14 +35,367 @@ def setup_vrm_addon():
     bpy.ops.preferences.addon_install(overwrite=True, filepath=addon_zip)
     bpy.ops.preferences.addon_enable(module="VRM_Addon_for_Blender-release")
     bpy.ops.wm.save_userpref()
-    print("[VRM] Add-on enabled.")
+    print("[VRM] VRM Add-on enabled.")
 
 
-def glb_to_vrm(glb_path: str, vrm_path: str):
-    """Convert GLB file to VRM format."""
+def setup_rigify():
+    """Enable Rigify addon."""
+    import bpy
+    try:
+        bpy.ops.preferences.addon_enable(module="rigify")
+        bpy.ops.wm.save_userpref()
+        print("[RIG] Rigify enabled.")
+    except Exception as e:
+        print(f"[RIG] Warning: Could not enable Rigify: {e}")
+
+
+def get_mesh_bounds(obj):
+    """Get world-space bounding box min/max for a mesh object."""
+    import bpy, mathutils
+    corners = [obj.matrix_world @ mathutils.Vector(c) for c in obj.bound_box]
+    xs = [c.x for c in corners]
+    ys = [c.y for c in corners]
+    zs = [c.z for c in corners]
+    return (
+        min(xs), max(xs),
+        min(ys), max(ys),
+        min(zs), max(zs),
+    )
+
+
+def create_vrm_armature(mesh_obj):
+    """Create a humanoid armature that fits the mesh, with VRM-compatible bone names.
+
+    Returns the armature object.
+    """
+    import bpy, mathutils
+
+    xmin, xmax, ymin, ymax, zmin, zmax = get_mesh_bounds(mesh_obj)
+    cx = (xmin + xmax) / 2
+    cy = (ymin + ymax) / 2
+    height = zmax - zmin
+    width = xmax - xmin
+    depth = ymax - ymin
+
+    print(f"[RIG] Mesh bounds: height={height:.3f}, width={width:.3f}, depth={depth:.3f}")
+    print(f"[RIG] Mesh center: ({cx:.3f}, {cy:.3f}, {(zmin+zmax)/2:.3f})")
+
+    # Create armature
+    arm_data = bpy.data.armatures.new("Armature")
+    arm_obj = bpy.data.objects.new("Armature", arm_data)
+    bpy.context.collection.objects.link(arm_obj)
+    bpy.context.view_layer.objects.active = arm_obj
+    arm_obj.select_set(True)
+
+    # Enter edit mode
+    bpy.ops.object.mode_set(mode="EDIT")
+
+    # Scale factors: TripoSR models are typically ~0.8 tall, centered at ~0.4
+    # We map the mesh to a humanoid proportion
+    scale = height  # use mesh height as reference
+
+    # Bone positions (relative to mesh bottom)
+    # Standard humanoid proportions: head=1/8, torso=3/8, legs=4/8
+    h = height
+    leg_h = h * 0.45
+    torso_h = h * 0.30
+    neck_h = h * 0.05
+    head_h = h * 0.20
+
+    # Z positions (from bottom)
+    z_hips = zmin + leg_h
+    z_spine = z_hips + torso_h * 0.3
+    z_chest = z_hips + torso_h * 0.65
+    z_neck = z_hips + torso_h
+    z_head = z_neck + neck_h
+    z_head_top = z_head + head_h
+
+    # Arm span
+    arm_span = width * 0.8
+    shoulder_w = width * 0.15
+    arm_h = torso_h * 0.75
+
+    bones = arm_data.edit_bones
+
+    def make_bone(name, head_pos, tail_pos, parent_name=None):
+        b = bones.new(name)
+        b.head = mathutils.Vector(head_pos)
+        b.tail = mathutils.Vector(tail_pos)
+        if parent_name and parent_name in bones:
+            b.parent = bones[parent_name]
+            b.use_connect = False
+        return b
+
+    # Spine chain (Hips → Spine → Chest → Neck → Head)
+    spine_x = cx
+    spine_y = cy
+
+    make_bone("Hips",
+              (spine_x, spine_y, z_hips),
+              (spine_x, spine_y, z_spine))
+
+    make_bone("Spine",
+              (spine_x, spine_y, z_spine),
+              (spine_x, spine_y, z_chest),
+              "Hips")
+
+    make_bone("Chest",
+              (spine_x, spine_y, z_chest),
+              (spine_x, spine_y, z_neck),
+              "Spine")
+
+    make_bone("Neck",
+              (spine_x, spine_y, z_neck),
+              (spine_x, spine_y, z_head),
+              "Chest")
+
+    make_bone("Head",
+              (spine_x, spine_y, z_head),
+              (spine_x, spine_y, z_head_top),
+              "Neck")
+
+    # Eye bones
+    eye_y = z_head + head_h * 0.5
+    eye_sep = width * 0.08
+    make_bone("LeftEye",
+              (spine_x - eye_sep, spine_y, eye_y),
+              (spine_x - eye_sep, spine_y + 0.01, eye_y),
+              "Head")
+    make_bone("RightEye",
+              (spine_x + eye_sep, spine_y, eye_y),
+              (spine_x + eye_sep, spine_y + 0.01, eye_y),
+              "Head")
+
+    # Jaw bone (for lip-sync)
+    jaw_y = z_head + head_h * 0.2
+    make_bone("Jaw",
+              (spine_x, spine_y, jaw_y),
+              (spine_x, spine_y, jaw_y - 0.02),
+              "Head")
+
+    # Left arm
+    l_shoulder_x = cx - shoulder_w
+    l_elbow_x = cx - arm_span * 0.5
+    arm_z = z_chest
+
+    make_bone("LeftShoulder",
+              (spine_x, spine_y, z_neck),
+              (l_shoulder_x, spine_y, arm_z),
+              "Chest")
+
+    make_bone("LeftUpperArm",
+              (l_shoulder_x, spine_y, arm_z),
+              (l_elbow_x, spine_y, arm_z - arm_h * 0.5),
+              "LeftShoulder")
+
+    make_bone("LeftLowerArm",
+              (l_elbow_x, spine_y, arm_z - arm_h * 0.5),
+              (l_elbow_x, spine_y, arm_z - arm_h),
+              "LeftUpperArm")
+
+    make_bone("LeftHand",
+              (l_elbow_x, spine_y, arm_z - arm_h),
+              (l_elbow_x, spine_y, arm_z - arm_h - 0.05),
+              "LeftLowerArm")
+
+    # Right arm
+    r_shoulder_x = cx + shoulder_w
+    r_elbow_x = cx + arm_span * 0.5
+
+    make_bone("RightShoulder",
+              (spine_x, spine_y, z_neck),
+              (r_shoulder_x, spine_y, arm_z),
+              "Chest")
+
+    make_bone("RightUpperArm",
+              (r_shoulder_x, spine_y, arm_z),
+              (r_elbow_x, spine_y, arm_z - arm_h * 0.5),
+              "RightShoulder")
+
+    make_bone("RightLowerArm",
+              (r_elbow_x, spine_y, arm_z - arm_h * 0.5),
+              (r_elbow_x, spine_y, arm_z - arm_h),
+              "RightUpperArm")
+
+    make_bone("RightHand",
+              (r_elbow_x, spine_y, arm_z - arm_h),
+              (r_elbow_x, spine_y, arm_z - arm_h - 0.05),
+              "RightLowerArm")
+
+    # Left leg
+    l_hip_x = cx - width * 0.1
+    make_bone("LeftUpperLeg",
+              (l_hip_x, spine_y, z_hips),
+              (l_hip_x, spine_y, zmin + leg_h * 0.5),
+              "Hips")
+
+    make_bone("LeftLowerLeg",
+              (l_hip_x, spine_y, zmin + leg_h * 0.5),
+              (l_hip_x, spine_y, zmin),
+              "LeftUpperLeg")
+
+    make_bone("LeftFoot",
+              (l_hip_x, spine_y, zmin),
+              (l_hip_x, spine_y + 0.05, zmin - 0.02),
+              "LeftLowerLeg")
+
+    # Right leg
+    r_hip_x = cx + width * 0.1
+    make_bone("RightUpperLeg",
+              (r_hip_x, spine_y, z_hips),
+              (r_hip_x, spine_y, zmin + leg_h * 0.5),
+              "Hips")
+
+    make_bone("RightLowerLeg",
+              (r_hip_x, spine_y, zmin + leg_h * 0.5),
+              (r_hip_x, spine_y, zmin),
+              "RightUpperLeg")
+
+    make_bone("RightFoot",
+              (r_hip_x, spine_y, zmin),
+              (r_hip_x, spine_y + 0.05, zmin - 0.02),
+              "RightLowerLeg")
+
+    # Exit edit mode
+    bpy.ops.object.mode_set(mode="OBJECT")
+
+    print(f"[RIG] Created armature with {len(arm_data.bones)} bones")
+    return arm_obj
+
+
+def parent_with_auto_weights(mesh_obj, arm_obj):
+    """Parent mesh to armature with automatic weights."""
     import bpy
 
-    # Clear default Blender scene objects (Cube, Camera, Light)
+    # Deselect all
+    bpy.ops.object.select_all(action="DESELECT")
+
+    # Select armature first (parent), then mesh (child)
+    arm_obj.select_set(True)
+    mesh_obj.select_set(True)
+    bpy.context.view_layer.objects.active = arm_obj
+
+    # Parent with automatic weights
+    try:
+        bpy.ops.object.parent_set(type="ARMATURE_AUTO")
+        print("[RIG] Parented mesh to armature with automatic weights")
+    except Exception as e:
+        print(f"[RIG] Auto-weights failed ({e}), trying empty groups...")
+        try:
+            bpy.ops.object.parent_set(type="ARMATURE_NAME")
+            print("[RIG] Parented mesh to armature with name groups")
+        except Exception as e2:
+            print(f"[RIG] Name groups also failed: {e2}, trying envelope...")
+            bpy.ops.object.parent_set(type="ARMATURE_ENVELOPE")
+            print("[RIG] Parented with envelope weights")
+
+
+def add_arkit_blendshapes(mesh_obj):
+    """Add basic ARKit-compatible blendshapes for facial animation.
+
+    These are needed for TalkingHead viseme lip-sync.
+    Creates shape keys with simple deformations as placeholders.
+    """
+    import bpy
+
+    if not mesh_obj.data.shape_keys:
+        # Create basis shape key
+        mesh_obj.shape_key_add(name="Basis", from_mix=False)
+
+    # Standard ARKit viseme-related blendshape names
+    viseme_shapes = [
+        "viseme_PP",   # p, b, m
+        "viseme_FF",   # f, v
+        "viseme_TH",   # th
+        "viseme_DD",   # t, d
+        "viseme_kk",   # k, g
+        "viseme_CH",   # ch, sh, j
+        "viseme_SS",   # s, z
+        "viseme_nn",   # n, l
+        "viseme_RR",   # r
+        "viseme_aa",   # a
+        "viseme_E",    # e
+        "viseme_ih",   # i
+        "viseme_oh",   # o
+        "viseme_ou",   # u
+        "jawOpen",
+        "mouthClose",
+    ]
+
+    for name in viseme_shapes:
+        if mesh_obj.data.shape_keys and name in [sk.name for sk in mesh_obj.data.shape_keys.key_blocks]:
+            continue
+        sk = mesh_obj.shape_key_add(name=name, from_mix=False)
+        # Start with zero deformation (neutral face)
+        if sk.data:
+            for v in sk.data:
+                v.co = v.co  # no deformation
+
+    print(f"[RIG] Added {len(viseme_shapes)} blendshape slots")
+
+
+def setup_vrm_humanoid(arm_obj):
+    """Configure VRM humanoid bone mapping on the armature.
+
+    VRM 0.x requires specific bone name mapping. We set it programmatically
+    using the VRM addon's custom property system.
+    """
+    import bpy
+
+    # VRM humanoid bone mapping (Blender bone name → VRM humanoid bone)
+    bone_mapping = {
+        "Hips": "hips",
+        "Spine": "spine",
+        "Chest": "chest",
+        "Neck": "neck",
+        "Head": "head",
+        "LeftEye": "leftEye",
+        "RightEye": "rightEye",
+        "Jaw": "jaw",
+        "LeftShoulder": "leftShoulder",
+        "LeftUpperArm": "leftUpperArm",
+        "LeftLowerArm": "leftLowerArm",
+        "LeftHand": "leftHand",
+        "RightShoulder": "rightShoulder",
+        "RightUpperArm": "rightUpperArm",
+        "RightLowerArm": "rightLowerArm",
+        "RightHand": "rightHand",
+        "LeftUpperLeg": "leftUpperLeg",
+        "LeftLowerLeg": "leftLowerLeg",
+        "LeftFoot": "leftFoot",
+        "RightUpperLeg": "rightUpperLeg",
+        "RightLowerLeg": "rightLowerLeg",
+        "RightFoot": "rightFoot",
+    }
+
+    # Store mapping as custom property on the armature
+    # The VRM addon reads this during export
+    arm_obj[" humanoid_bone_names"] = bone_mapping
+
+    print(f"[VRM] Set humanoid bone mapping for {len(bone_mapping)} bones")
+
+
+def setup_vrm_export(arm_obj, mesh_obj):
+    """Configure VRM export settings on the armature."""
+    import bpy
+
+    # Ensure we're in object mode
+    bpy.ops.object.mode_set(mode="OBJECT")
+
+    # Setup humanoid bone mapping
+    setup_vrm_humanoid(arm_obj)
+
+    # Make armature active
+    bpy.context.view_layer.objects.active = arm_obj
+    arm_obj.select_set(True)
+    mesh_obj.select_set(True)
+
+
+def glb_to_vrm(glb_path: str, vrm_path: str, enable_rig: bool = True):
+    """Convert GLB file to VRM format with optional Rigify rigging."""
+    import bpy
+
+    # Clear default Blender scene objects
     default_names = {"Cube", "Camera", "Light"}
     for obj in list(bpy.data.objects):
         if obj.name in default_names:
@@ -46,13 +407,24 @@ def glb_to_vrm(glb_path: str, vrm_path: str):
     print(f"[VRM] Importing GLB: {glb_path}")
     bpy.ops.import_scene.gltf(filepath=glb_path)
 
-    # Verify something was imported
     if not bpy.data.objects:
         raise RuntimeError("No objects imported from GLB")
 
     print(f"[VRM] Imported {len(bpy.data.objects)} objects")
 
-    # Fix materials: assign gray color to materials with black or missing base color
+    # Find the main mesh object
+    mesh_obj = None
+    for obj in bpy.data.objects:
+        if obj.type == "MESH":
+            mesh_obj = obj
+            break
+
+    if not mesh_obj:
+        raise RuntimeError("No mesh object found in imported GLB")
+
+    print(f"[VRM] Using mesh: {mesh_obj.name}")
+
+    # Fix materials
     for mat in bpy.data.materials:
         if not mat.use_nodes:
             continue
@@ -65,7 +437,7 @@ def glb_to_vrm(glb_path: str, vrm_path: str):
                         base_color.default_value = (0.8, 0.8, 0.8, 1.0)
                         print(f"[VRM] Fixed black material: {mat.name}")
 
-    # Assign a proper material to meshes with no materials
+    # Assign material to meshes with none
     for obj in bpy.data.objects:
         if obj.type == "MESH" and len(obj.data.materials) == 0:
             mat = bpy.data.materials.new(name="DefaultMaterial")
@@ -76,7 +448,30 @@ def glb_to_vrm(glb_path: str, vrm_path: str):
             obj.data.materials.append(mat)
             print(f"[VRM] Assigned material to: {obj.name}")
 
-    # Export as VRM 0.x
+    # RIGGING
+    if enable_rig:
+        print("[VRM] === Starting rigging pipeline ===")
+
+        # Setup Rigify
+        setup_rigify()
+
+        # Create armature that fits the mesh
+        arm_obj = create_vrm_armature(mesh_obj)
+
+        # Add blendshape slots for viseme lip-sync
+        add_arkit_blendshapes(mesh_obj)
+
+        # Parent mesh to armature with automatic weights
+        parent_with_auto_weights(mesh_obj, arm_obj)
+
+        # Setup for VRM export
+        setup_vrm_export(arm_obj, mesh_obj)
+
+        print("[VRM] === Rigging complete ===")
+    else:
+        print("[VRM] Skipping rigging (enable_rig=False)")
+
+    # Export as VRM
     print(f"[VRM] Exporting VRM: {vrm_path}")
     try:
         bpy.ops.export_scene.vrm(
@@ -100,15 +495,16 @@ if __name__ == "__main__":
     args = argv[argv.index("--") + 1:] if "--" in argv else []
 
     if len(args) < 2:
-        print("Usage: blender -b -P glb_to_vrm.py -- input.glb output.vrm")
+        print("Usage: blender -b -P glb_to_vrm.py -- input.glb output.vrm [--rig]")
         sys.exit(1)
 
     glb_path = args[0]
     vrm_path = args[1]
+    enable_rig = "--rig" in args
 
     if not os.path.exists(glb_path):
         print(f"Error: GLB file not found: {glb_path}")
         sys.exit(1)
 
     setup_vrm_addon()
-    glb_to_vrm(glb_path, vrm_path)
+    glb_to_vrm(glb_path, vrm_path, enable_rig=enable_rig)

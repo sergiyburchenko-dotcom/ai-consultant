@@ -84,6 +84,7 @@ async def generate_vrm(
     mc_resolution: int = Form(256),
     bake_texture: bool = Form(True),
     texture_resolution: int = Form(512),
+    enable_rig: bool = Form(True),
 ):
     """Generate VRM avatar from a photo.
 
@@ -140,9 +141,9 @@ async def generate_vrm(
         jobs[job_id]["progress"] = 60
         jobs[job_id]["step"] = "blender"
 
-        # Step 2: Blender GLB → VRM
+        # Step 2: Blender GLB → VRM (with rigging)
         vrm_path = job_dir / f"{name.lower().replace(' ', '_')}.vrm"
-        await _run_blender_glb_to_vrm(glb_path, vrm_path)
+        await _run_blender_glb_to_vrm(glb_path, vrm_path, enable_rig=enable_rig)
 
         if not vrm_path.exists():
             raise Exception("Blender failed to convert GLB to VRM")
@@ -242,8 +243,8 @@ async def _run_triposr(
     raise Exception("No GLB file found in output")
 
 
-async def _run_blender_glb_to_vrm(glb_path: Path, vrm_path: Path):
-    """Run Blender headless to convert GLB to VRM."""
+async def _run_blender_glb_to_vrm(glb_path: Path, vrm_path: Path, enable_rig: bool = True):
+    """Run Blender headless to convert GLB to VRM with optional rigging."""
     script_path = Path(__file__).parent / "scripts" / "glb_to_vrm.py"
 
     cmd = [
@@ -251,16 +252,23 @@ async def _run_blender_glb_to_vrm(glb_path: Path, vrm_path: Path):
         "-P", str(script_path),
         "--", str(glb_path), str(vrm_path),
     ]
+    if enable_rig:
+        cmd.append("--rig")
 
     proc = await asyncio.create_subprocess_exec(
         *cmd,
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
     )
-    stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=120)
+    stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=180)
+
+    stdout_text = stdout.decode()[-2000:] if stdout else ""
+    stderr_text = stderr.decode()[-2000:] if stderr else ""
+    print(f"[VRM] Blender stdout: {stdout_text}")
+    print(f"[VRM] Blender stderr: {stderr_text}")
 
     if proc.returncode != 0:
-        raise Exception(f"Blender GLB→VRM failed: {stderr.decode()[-500:]}")
+        raise Exception(f"Blender GLB→VRM failed (rc={proc.returncode}): {stderr_text[-500:]}")
 
 
 async def _upload_vrm_to_avatar_service(
