@@ -21,7 +21,7 @@ export default function Avatar3DCanvas({
 }: Avatar3DCanvasProps) {
   return (
     <Canvas
-      camera={{ position: [0, 1.3, -2.2], fov: 35 }}
+      camera={{ position: [0, 0.65, -0.9], fov: 25 }}
       gl={{ antialias: true, alpha: true }}
       style={{ background: "transparent", width: "100%", height: "100%" }}
       onCreated={({ gl }) => {

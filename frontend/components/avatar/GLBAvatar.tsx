@@ -80,14 +80,18 @@ export function GLBAvatar({ url, lipSyncData }: GLBAvatarProps) {
     cameraAdjustedRef.current = true;
 
     const box = new THREE.Box3().setFromObject(groupRef.current);
-    const center = box.getCenter(new THREE.Vector3());
-    const size = box.getSize(new THREE.Vector3());
+    const min = box.min;
+    const max = box.max;
 
-    const targetY = center.y;
-    const dist = Math.max(size.y * 1.5, 2.0);
+    // Focus on head: top 25% of the model height
+    const modelHeight = max.y - min.y;
+    const headCenterY = max.y - modelHeight * 0.12;
+    const headHeight = modelHeight * 0.25;
 
-    camera.position.set(0, targetY + 0.2, -dist);
-    camera.lookAt(0, targetY, 0);
+    const dist = Math.max(headHeight * 1.8, 0.8);
+
+    camera.position.set(0, headCenterY + 0.05, -dist);
+    camera.lookAt(0, headCenterY, 0);
   });
 
   useFrame(() => {
