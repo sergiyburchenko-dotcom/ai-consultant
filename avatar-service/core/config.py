@@ -92,8 +92,8 @@ class Settings(BaseSettings):
         {"urls": ["stun:stun.l.google.com:19302"]},
         {
             "urls": [
-                "turn:localhost:3478?transport=tcp",
-                "turn:localhost:3478?transport=udp",
+                "turn:31.128.183.2:3478?transport=tcp",
+                "turn:31.128.183.2:3478?transport=udp",
             ],
             "username": "consultant",
             "credential": "consultant123",

@@ -8,9 +8,11 @@ import {
   Maximize2,
   Video,
   Wifi,
+  Radio,
 } from "lucide-react";
 import { useSettingsStore } from "@/lib/store/settings";
 import { useAvatarStream } from "@/hooks/useAvatarStream";
+import { useWebRTC } from "@/hooks/useWebRTC";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/Button";
 
@@ -69,7 +71,13 @@ export function AvatarPlayer({
     },
   });
 
+  const webrtc = useWebRTC({
+    avatarId: avatarMode === "2d" ? selectedAvatarId : undefined,
+    enabled: avatarEnabled && avatarMode === "2d",
+  });
+
   const wsActive = wsStream.connected;
+  const webrtcActive = webrtc.state === "connected";
 
   onFrameRef.current = (b64: string) => {
     frameQueueRef.current.push(b64);
@@ -161,7 +169,16 @@ export function AvatarPlayer({
   useEffect(() => {
     if (avatarMode !== "2d") return;
     if (audioBlob && isSpeaking) {
-      if (wsActive) {
+      if (webrtcActive && webrtc.sessionId) {
+        // WebRTC path: send audio via REST to animate, frames push to VP8 track
+        setLoading(true);
+        frameQueueRef.current = [];
+        audioBlob.arrayBuffer().then((buf) => {
+          webrtc.sendAudio(buf).then(() => {
+            setLoading(false);
+          });
+        });
+      } else if (wsActive) {
         setLoading(true);
         frameQueueRef.current = [];
         wsStream.animate(audioBlob).then((ok) => {
@@ -174,7 +191,7 @@ export function AvatarPlayer({
         animateRest(audioBlob);
       }
     }
-  }, [audioBlob, isSpeaking, wsActive, avatarMode, animateRest]);
+  }, [audioBlob, isSpeaking, wsActive, webrtcActive, avatarMode, animateRest, webrtc]);
 
   useEffect(() => {
     if (frames.length <= 1) return;
@@ -337,7 +354,20 @@ export function AvatarPlayer({
         </div>
       )}
 
-      {wsActive && (
+      {webrtcActive && (
+        <video
+          ref={webrtc.bindVideoElement}
+          autoPlay
+          playsInline
+          muted
+          className={cn(
+            "absolute inset-0 h-full w-full object-contain",
+            isAnimating ? "block" : "hidden",
+          )}
+        />
+      )}
+
+      {wsActive && !webrtcActive && (
         <canvas
           ref={canvasRef}
           className={cn(
@@ -348,7 +378,12 @@ export function AvatarPlayer({
       )}
 
       <div className="absolute left-3 top-3 flex items-center gap-2 rounded-full bg-black/50 px-3 py-1 text-xs text-white">
-        {wsActive ? (
+        {webrtcActive ? (
+          <>
+            <Radio className="h-3 w-3 text-blue-400" />
+            <span>WebRTC</span>
+          </>
+        ) : wsActive ? (
           <>
             <Wifi className="h-3 w-3 text-green-400" />
             <span>WebSocket</span>
