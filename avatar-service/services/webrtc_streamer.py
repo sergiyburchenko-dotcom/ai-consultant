@@ -253,6 +253,17 @@ class WebRTCStreamer:
             remote_desc = aiortc.RTCSessionDescription(sdp=sdp, type=sdp_type)
             await peer.pc.setRemoteDescription(remote_desc)
 
+            # Fix transceiver directions — aiortc sometimes leaves direction as None
+            # for transceivers created from the remote offer
+            for transceiver in peer.pc.getTransceivers():
+                if transceiver.direction is None or transceiver.direction == "inactive":
+                    # For video transceivers, set to "sendonly" (server sends video)
+                    if transceiver.kind == "video":
+                        transceiver.direction = "sendonly"
+                    elif transceiver.kind == "audio":
+                        # Server doesn't send audio — mark inactive
+                        transceiver.direction = "inactive"
+
             for candidate_data in peer._pending_candidates:
                 try:
                     candidate = aiortc.RTCIceCandidate(
