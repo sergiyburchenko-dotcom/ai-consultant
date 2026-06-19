@@ -188,7 +188,7 @@ services:
       - TTS_SERVICE_URL=http://tts-service:8003
       - STT_SERVICE_URL=http://stt-service:8002
       - INTERNAL_SERVICE_TOKEN=${INTERNAL_SERVICE_TOKEN}
-      - CORS_ORIGINS=http://localhost:3000,http://localhost,http://31.128.183.2
+      - CORS_ORIGINS=["http://localhost:3000","http://localhost","http://31.128.183.2"]
       - LOG_LEVEL=${LOG_LEVEL:-INFO}
     depends_on:
       llm-service:
@@ -426,6 +426,7 @@ services:
       - LLM_TEMPERATURE=${LLM_TEMPERATURE:-0.7}
       - LLM_MAX_TOKENS=${LLM_MAX_TOKENS:-2048}
       - LLM_GPU_LAYERS=${LLM_GPU_LAYERS:-33}
+      - CORS_ORIGINS=["http://localhost:3000","http://localhost","http://31.128.183.2"]
     volumes:
       - ollama-data:/home/appuser/.ollama
       - ./llm-service/start.sh:/app/start.sh:ro
@@ -467,6 +468,7 @@ services:
       - WHISPER_DEVICE=cpu
       - WHISPER_COMPUTE_TYPE=int8
       - LANGUAGE=uk
+      - CORS_ORIGINS=["http://localhost:3000","http://localhost","http://31.128.183.2"]
     volumes:
       - whisper-data:/app/models
     ports:
@@ -499,6 +501,7 @@ services:
       - DEFAULT_SPEAKER=${DEFAULT_SPEAKER:-mykyta}
       - DEVICE=cpu
       - SAMPLE_RATE=48000
+      - CORS_ORIGINS=["http://localhost:3000","http://localhost","http://31.128.183.2"]
     ports:
       - "8003:8003"
     networks:
@@ -530,6 +533,7 @@ services:
       - MODELS_DIR=/app/models
       - AVATAR_IMAGE_PATH=/app/assets/avatar.jpg
       - DEVICE=cuda
+      - CORS_ORIGINS=["http://localhost:3000","http://localhost","http://31.128.183.2"]
     volumes:
       - avatar-models:/app/models
       - ./avatar-service/assets:/app/assets

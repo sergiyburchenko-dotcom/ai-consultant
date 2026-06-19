@@ -5,7 +5,7 @@ import { useChatStore } from "@/lib/store/chat";
 import { useSettingsStore } from "@/lib/store/settings";
 import { ttsApi } from "@/lib/api/tts";
 
-const TTS_DEBOUNCE_MS = 800;
+const SENTENCE_REGEX = /[.!?]\s|\n/g;
 
 export function useAutoTts() {
   const ttsEnabled = useSettingsStore((s) => s.ttsEnabled);
@@ -20,107 +20,163 @@ export function useAutoTts() {
 
   const wasStreamingRef = useRef(false);
   const lastStreamingMsgIdRef = useRef<string | null>(null);
-  const ttsTriggeredRef = useRef(false);
-  const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const spokenUpToRef = useRef(0);
+  const sentenceQueueRef = useRef<string[]>([]);
+  const playingRef = useRef(false);
+  const audioContextRef = useRef<AudioContext | null>(null);
+  const nextPlayTimeRef = useRef(0);
 
-  const triggerTts = (msgContent: string) => {
-    if (!ttsEnabled || !msgContent || ttsTriggeredRef.current) return;
-    ttsTriggeredRef.current = true;
-
-    // Cancel any pending debounce
-    if (debounceTimerRef.current) {
-      clearTimeout(debounceTimerRef.current);
-      debounceTimerRef.current = null;
+  const getAudioContext = () => {
+    if (!audioContextRef.current) {
+      audioContextRef.current = new AudioContext();
     }
+    return audioContextRef.current;
+  };
 
-    setIsSynthesizing(true);
-    ttsApi
-      .synthesize({
-        text: msgContent,
+  const playSentenceAudio = async (blob: Blob) => {
+    const ctx = getAudioContext();
+    const arrayBuffer = await blob.arrayBuffer();
+    const audioBuffer = await ctx.decodeAudioData(arrayBuffer);
+
+    const source = ctx.createBufferSource();
+    source.buffer = audioBuffer;
+    source.connect(ctx.destination);
+
+    const startTime = Math.max(ctx.currentTime, nextPlayTimeRef.current);
+    source.start(startTime);
+    nextPlayTimeRef.current = startTime + audioBuffer.duration;
+
+    return new Promise<void>((resolve) => {
+      source.onended = () => resolve();
+    });
+  };
+
+  const synthesizeSentence = async (text: string) => {
+    if (!ttsEnabled || !text.trim()) return;
+    try {
+      setIsSynthesizing(true);
+      const blob = await ttsApi.synthesize({
+        text: text.trim(),
         speaker: ttsVoice,
         speed: ttsSpeed,
         format: "wav",
-      })
-      .then((blob) => {
-        setAudioBlob(blob);
-        setIsSpeaking(true);
-      })
-      .catch(() => {})
-      .finally(() => {
-        setIsSynthesizing(false);
       });
+      return blob;
+    } catch {
+      return undefined;
+    } finally {
+      setIsSynthesizing(false);
+    }
   };
 
-  // When streaming starts, prepare for TTS
+  const processQueue = async () => {
+    if (playingRef.current) return;
+    playingRef.current = true;
+    setIsSpeaking(true);
+
+    while (sentenceQueueRef.current.length > 0) {
+      const sentence = sentenceQueueRef.current.shift()!;
+      const blob = await synthesizeSentence(sentence);
+      if (blob) {
+        await playSentenceAudio(blob);
+      }
+    }
+
+    playingRef.current = false;
+    setIsSpeaking(false);
+  };
+
+  const extractSentences = (text: string, upTo: number) => {
+    const slice = text.slice(upTo);
+    const sentences: string[] = [];
+    let lastIndex = 0;
+    let match;
+
+    SENTENCE_REGEX.lastIndex = 0;
+    while ((match = SENTENCE_REGEX.exec(slice)) !== null) {
+      const end = match.index + match[0].length;
+      sentences.push(slice.slice(lastIndex, end));
+      lastIndex = end;
+    }
+
+    return {
+      sentences,
+      consumedChars: lastIndex,
+    };
+  };
+
+  // When streaming starts, reset
   useEffect(() => {
-    const msgId = useChatStore.getState().streamingMessageId;
-    if (isStreaming && msgId) {
-      lastStreamingMsgIdRef.current = msgId;
-      ttsTriggeredRef.current = false;
-      setIsSpeaking(false);
-      setAudioBlob(undefined);
+    if (isStreaming) {
+      const msgId = useChatStore.getState().streamingMessageId;
+      if (msgId) {
+        lastStreamingMsgIdRef.current = msgId;
+        spokenUpToRef.current = 0;
+        sentenceQueueRef.current = [];
+        playingRef.current = false;
+        nextPlayTimeRef.current = 0;
+        setIsSpeaking(false);
+        setAudioBlob(undefined);
+
+        // Stop any currently playing audio
+        if (audioContextRef.current) {
+          audioContextRef.current.close();
+          audioContextRef.current = null;
+        }
+      }
     }
   }, [isStreaming]);
 
-  // Watch for content chunks — trigger TTS on first chunk after debounce
+  // Watch for content chunks — extract sentences and queue for TTS
   useEffect(() => {
-    if (!isStreaming || !lastStreamingMsgIdRef.current || ttsTriggeredRef.current) return;
+    if (!isStreaming || !lastStreamingMsgIdRef.current || !ttsEnabled) return;
 
     const state = useChatStore.getState();
     const session = state.getCurrentSession();
     if (!session) return;
 
     const msg = session.messages.find((m) => m.id === lastStreamingMsgIdRef.current);
-    if (!msg || !msg.content || msg.content.length < 10) return;
+    if (!msg || !msg.content) return;
 
-    // First meaningful content chunk arrived — debounce TTS
-    if (!debounceTimerRef.current) {
-      debounceTimerRef.current = setTimeout(() => {
-        debounceTimerRef.current = null;
-        if (!ttsTriggeredRef.current) {
-          const currentState = useChatStore.getState();
-          const currentSession = currentState.getCurrentSession();
-          const currentMsg = currentSession?.messages.find(
-            (m) => m.id === lastStreamingMsgIdRef.current
-          );
-          if (currentMsg?.content) {
-            triggerTts(currentMsg.content);
-          }
-        }
-      }, TTS_DEBOUNCE_MS);
+    const { sentences, consumedChars } = extractSentences(
+      msg.content,
+      spokenUpToRef.current
+    );
+
+    if (sentences.length > 0) {
+      spokenUpToRef.current += consumedChars;
+      sentenceQueueRef.current.push(...sentences);
+      processQueue();
     }
-  }, [messages, isStreaming]);
+  }, [messages, isStreaming, ttsEnabled, ttsVoice, ttsSpeed]);
 
-  // When streaming ends, trigger TTS if not yet triggered
+  // When streaming ends, flush remaining text
   useEffect(() => {
     if (wasStreamingRef.current && !isStreaming) {
-      // Cancel debounce — trigger immediately with full text
-      if (debounceTimerRef.current) {
-        clearTimeout(debounceTimerRef.current);
-        debounceTimerRef.current = null;
+      const msgId = lastStreamingMsgIdRef.current;
+      if (!msgId) {
+        wasStreamingRef.current = isStreaming;
+        return;
       }
 
-      if (!ttsTriggeredRef.current) {
-        const msgId = lastStreamingMsgIdRef.current;
-        if (!msgId) {
-          wasStreamingRef.current = isStreaming;
-          return;
-        }
+      const state = useChatStore.getState();
+      const session = state.getCurrentSession();
+      if (!session) {
+        wasStreamingRef.current = isStreaming;
+        return;
+      }
 
-        const state = useChatStore.getState();
-        const session = state.getCurrentSession();
-        if (!session) {
-          wasStreamingRef.current = isStreaming;
-          return;
-        }
+      const msg = session.messages.find((m) => m.id === msgId);
+      if (!msg || !msg.content || msg.role !== "assistant") {
+        wasStreamingRef.current = isStreaming;
+        return;
+      }
 
-        const msg = session.messages.find((m) => m.id === msgId);
-        if (!msg || !msg.content || msg.role !== "assistant") {
-          wasStreamingRef.current = isStreaming;
-          return;
-        }
-
-        triggerTts(msg.content);
+      // Flush remaining text as one sentence
+      const remaining = msg.content.slice(spokenUpToRef.current).trim();
+      if (remaining && ttsEnabled) {
+        sentenceQueueRef.current.push(remaining);
+        processQueue();
       }
 
       lastStreamingMsgIdRef.current = null;
@@ -131,9 +187,12 @@ export function useAutoTts() {
   const stop = () => {
     setIsSpeaking(false);
     setAudioBlob(undefined);
-    if (debounceTimerRef.current) {
-      clearTimeout(debounceTimerRef.current);
-      debounceTimerRef.current = null;
+    sentenceQueueRef.current = [];
+    playingRef.current = false;
+    nextPlayTimeRef.current = 0;
+    if (audioContextRef.current) {
+      audioContextRef.current.close();
+      audioContextRef.current = null;
     }
   };
 

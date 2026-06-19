@@ -437,19 +437,23 @@ async def _process_ws_message(
                     sources = data.get("sources", sources)
                     agent_type_str = data.get("agent", data.get("agentType", agent_type_str))
                 elif event_type == "status":
-                    # SSE status event from orchestrator — extract content on completion
+                    # SSE status event from orchestrator — extract metadata on completion
                     status_state = data.get("status", {}).get("state", "")
                     if status_state == "completed":
-                        artifacts = data.get("artifacts", [])
-                        for a in artifacts:
-                            if a.get("type") == "text" and a.get("content"):
-                                full_response = a["content"]
+                        # Extract full_response from artifacts if we missed streaming deltas
+                        if not full_response:
+                            artifacts = data.get("artifacts", [])
+                            for a in artifacts:
+                                if a.get("type") == "text" and a.get("content"):
+                                    full_response = a["content"]
+                            # Send full text only if no streaming content was received
+                            if full_response:
+                                await websocket.send_json({
+                                    "type": "content",
+                                    "content": full_response,
+                                })
                         msg_metadata = data.get("status", {}).get("message", {}).get("metadata", {}) if data.get("status", {}).get("message") else {}
                         agent_type_str = msg_metadata.get("agent", agent_type_str)
-                        await websocket.send_json({
-                            "type": "content",
-                            "content": full_response,
-                        })
                 elif event_type == "done":
                     pass  # Final event, will fall through to end
         else:
