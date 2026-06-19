@@ -429,8 +429,9 @@ class WebRTCStreamer:
     def _fix_sdp_answer(answer_sdp: str) -> str:
         """Fix aiortc SDP answer for Chrome compatibility.
 
-        Strategy: pass through aiortc's SDP as-is, only removing lines that
+        Strategy: pass through aiortc's SDP as-is, only removing/fixing lines that
         Chrome's setRemoteDescription rejects:
+        - a=setup:passive -> a=setup:active (Chrome rejects passive)
         - a=candidate (Chrome rejects aiortc's candidate format)
         - a=end-of-candidates
         - a=ice-options:trickle
@@ -471,6 +472,9 @@ class WebRTCStreamer:
         for line in lines:
             if not line:
                 continue
+            # Fix DTLS setup line — Chrome rejects a=setup:passive
+            if line.startswith("a=setup:"):
+                line = "a=setup:active"
             # Skip candidates and ice-options Chrome rejects
             if line.startswith("a=candidate"):
                 continue
