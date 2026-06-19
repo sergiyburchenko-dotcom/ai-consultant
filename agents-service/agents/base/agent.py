@@ -207,31 +207,105 @@ class LlmAgent(BaseAgent):
         message: A2AMessage,
         context: AgentContext,
     ) -> AsyncGenerator[Dict[str, Any], None]:
-        """Stream response."""
-        messages = self._build_messages(message, context)
+        """Stream response with tool-calling support."""
+        tool_results = []
 
-        # Stream a single LLM call (no tool-calling loop for streaming simplicity)
-        buffer = ""
-        async for chunk in llm_client.chat_stream(
-            messages=messages,
-            model=self.model,
-            temperature=self.temperature,
-            max_tokens=self.max_tokens,
-        ):
-            if not chunk.get("choices"):
+        for iteration in range(self.max_iterations):
+            messages = self._build_messages(message, context, tool_results)
+            tool_schemas = self.tools.to_openai_schemas() if self.tools.list_names() else None
+
+            kwargs = {}
+            if tool_schemas:
+                kwargs["tools"] = tool_schemas
+                kwargs["tool_choice"] = "auto"
+
+            # Stream the LLM call
+            buffer = ""
+            tool_calls_data = []
+            current_tool_call = None
+
+            async for chunk in llm_client.chat_stream(
+                messages=messages,
+                model=self.model,
+                temperature=self.temperature,
+                max_tokens=self.max_tokens,
+                **kwargs,
+            ):
+                if not chunk.get("choices"):
+                    continue
+                choice = chunk["choices"][0]
+                delta = choice.get("delta", {})
+
+                # Content tokens
+                content = delta.get("content", "")
+                if content:
+                    buffer += content
+                    yield {
+                        "type": "content",
+                        "delta": content,
+                        "accumulated": buffer,
+                    }
+
+                # Tool call deltas
+                tc_delta = delta.get("tool_calls")
+                if tc_delta:
+                    for tc in tc_delta:
+                        tc_index = tc.get("index", 0)
+                        # Ensure we have enough slots
+                        while len(tool_calls_data) <= tc_index:
+                            tool_calls_data.append({"id": "", "function": {"name": "", "arguments": ""}})
+                        current = tool_calls_data[tc_index]
+
+                        if tc.get("id"):
+                            current["id"] = tc["id"]
+                        fn = tc.get("function", {})
+                        if fn.get("name"):
+                            current["function"]["name"] = fn["name"]
+                        if fn.get("arguments"):
+                            current["function"]["arguments"] += fn["arguments"]
+
+            # Check if there are tool calls to execute
+            if tool_calls_data and any(tc["function"]["name"] for tc in tool_calls_data):
+                # Execute tool calls
+                tool_results = []
+                for tc in tool_calls_data:
+                    tool_name = tc["function"]["name"]
+                    try:
+                        args = json.loads(tc["function"]["arguments"] or "{}")
+                    except json.JSONDecodeError:
+                        args = {}
+
+                    logger.info("tool_call", agent=self.name, tool=tool_name, args=args)
+                    try:
+                        result = await self.tools.execute(tool_name, **args)
+                    except Exception as e:
+                        result = {"error": str(e)}
+
+                    tool_results.append({
+                        "call_id": tc.get("id", ""),
+                        "result": result,
+                    })
+
+                # Continue loop — next iteration will stream the response with tool results
                 continue
-            delta = chunk["choices"][0].get("delta", {})
-            content = delta.get("content", "")
-            if content:
-                buffer += content
-                yield {
-                    "type": "content",
-                    "delta": content,
-                    "accumulated": buffer,
-                }
 
+            # No tool calls — this is the final response
+            yield {
+                "type": "done",
+                "final": buffer,
+                "agent": self.name,
+            }
+            return
+
+        # Max iterations reached
+        if not buffer:
+            yield {
+                "type": "content",
+                "delta": "Вибачте, я не зміг знайти відповідь. Спробуйте переформулювати.",
+                "accumulated": "Вибачте, я не зміг знайти відповідь. Спробуйте переформулювати.",
+            }
         yield {
             "type": "done",
-            "final": buffer,
+            "final": buffer or "Вибачте, я не зміг знайти відповідь. Спробуйте переформулювати.",
             "agent": self.name,
         }

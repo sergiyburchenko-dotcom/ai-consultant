@@ -37,8 +37,8 @@ class Settings(BaseSettings):
     HOST: str = "0.0.0.0"
     PORT: int = 8000
     WORKERS: int = 2
-    ALLOWED_HOSTS: List[str] = ["*"]
-    CORS_ORIGINS: List[str] = ["*"]
+    ALLOWED_HOSTS: List[str] = ["localhost", "127.0.0.1", "31.128.183.2"]
+    CORS_ORIGINS: List[str] = ["http://localhost:3000", "http://localhost", "http://31.128.183.2"]
 
     # ===========================
     # Security

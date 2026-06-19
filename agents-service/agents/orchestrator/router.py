@@ -38,10 +38,16 @@ class IntentRouter:
 
         Returns: (agent, confidence, reasoning)
         """
-        # Stage 1: keyword matching
+        # Stage 1: keyword matching (fast, deterministic)
         keyword_match, kw_score = self._keyword_match(query)
 
-        # Stage 2: LLM classification
+        # Skip LLM classification if keyword match is strong enough (score >= 3)
+        if keyword_match and kw_score >= 3:
+            agent = self._get_agent(keyword_match)
+            logger.info("route_keyword_fast", agent=keyword_match, score=kw_score)
+            return agent, 0.9, f"Keyword fast-path (score={kw_score})"
+
+        # Stage 2: LLM classification (only for ambiguous queries)
         llm_match, llm_conf, llm_reasoning = await self._llm_classify(query)
 
         # Combine signals

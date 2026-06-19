@@ -157,3 +157,24 @@ class SpecialistAgent(LlmAgent):
 
         # Delegate to LlmAgent
         return await super().run(augmented_message, context)
+
+    async def stream(
+        self,
+        message: A2AMessage,
+        context: AgentContext,
+    ):
+        """Stream agent with RAG context injection."""
+        user_text = message.text_content()
+
+        # Pre-fetch RAG context
+        augmented = await self._build_context_message(user_text)
+
+        # Build a new message with augmented content
+        augmented_message = A2AMessage.user_text(
+            augmented,
+            metadata=message.metadata,
+        )
+
+        # Delegate to LlmAgent.stream()
+        async for chunk in super().stream(augmented_message, context):
+            yield chunk

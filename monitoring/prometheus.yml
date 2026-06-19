@@ -10,7 +10,7 @@ global:
 
 # Load rules
 rule_files:
-  - "alerts/*.yml"
+  - "alerts.yml"
 
 # Alertmanager configuration
 alerting:
@@ -188,3 +188,13 @@ scrape_configs:
         labels:
           service: 'redis'
           component: 'database'
+
+  # ============================================
+  # ChromaDB
+  # ============================================
+  - job_name: 'chromadb'
+    static_configs:
+      - targets: ['chromadb:8000']
+        labels:
+          service: 'chromadb'
+          component: 'vector-db'

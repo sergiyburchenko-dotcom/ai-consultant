@@ -386,14 +386,17 @@ async def _process_ws_message(
         if current_conversation_ref is not None:
             current_conversation_ref[0] = conv_id
 
-        # Save user message
-        await _save_message(
-            db=db,
-            conversation_id=conv_id,
-            session_id=session_id,
-            role=MessageRole.USER,
-            content=message,
-        )
+        # Save user message (async, non-blocking)
+        async def _save_user():
+            async with AsyncSessionLocal() as save_db:
+                await _save_message(
+                    db=save_db,
+                    conversation_id=conv_id,
+                    session_id=session_id,
+                    role=MessageRole.USER,
+                    content=message,
+                )
+        asyncio.create_task(_save_user())
 
     # Send start event
     await websocket.send_json({
@@ -481,52 +484,27 @@ async def _process_ws_message(
 
     latency_ms = int((datetime.now(timezone.utc) - start).total_seconds() * 1000)
 
-    # Save assistant message
-    async with AsyncSessionLocal() as db:
-        try:
-            agent_type = AgentType(agent_type_str)
-        except ValueError:
-            agent_type = AgentType.GENERAL
-
-        message_id = await _save_message(
-            db=db,
-            conversation_id=conv_id,
-            session_id=session_id,
-            role=MessageRole.ASSISTANT,
-            content=full_response,
-            agent_type=agent_type,
-            sources=sources,
-            latency_ms=latency_ms,
-        )
-
-    # TTS
-    audio_url = None
-    try:
-        audio_bytes = await tts_client.synthesize(
-            text=full_response,
-        )
-        audio_url = None  # No file server; frontend will synthesize via REST
-        await websocket.send_json({
-            "type": "audio",
-            "audio_url": audio_url,
-        })
-    except Exception as e:
-        logger.warning("tts_failed", error=str(e))
-
-    # Avatar (optional)
-    video_url = None
-    if generate_avatar and audio_url:
-        try:
-            avatar_result = await avatar_client.animate_from_url(
-                audio_url=audio_url,
+    # Save assistant message (async, non-blocking)
+    async def _save_assistant():
+        async with AsyncSessionLocal() as db:
+            try:
+                agent_type = AgentType(agent_type_str)
+            except ValueError:
+                agent_type = AgentType.GENERAL
+            await _save_message(
+                db=db,
+                conversation_id=conv_id,
+                session_id=session_id,
+                role=MessageRole.ASSISTANT,
+                content=full_response,
+                agent_type=agent_type,
+                sources=sources,
+                latency_ms=latency_ms,
             )
-            video_url = avatar_result.get("video_url")
-            await websocket.send_json({
-                "type": "video",
-                "video_url": video_url,
-            })
-        except Exception as e:
-            logger.warning("avatar_failed", error=str(e))
+    asyncio.create_task(_save_assistant())
+
+    # TTS is handled by frontend useAutoTts hook — no backend TTS call needed
+    # Frontend synthesizes audio on first content chunk for lower latency
 
     # Sources
     if sources:

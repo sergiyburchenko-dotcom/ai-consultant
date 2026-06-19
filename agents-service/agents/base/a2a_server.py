@@ -206,7 +206,7 @@ class A2AServer:
 
 
     async def _handle_send_subscribe(self, request: Request, rpc: JSONRPCRequest):
-        """Handle tasks/sendSubscribe — execute task and return SSE stream."""
+        """Handle tasks/sendSubscribe — stream tokens via SSE."""
         params = rpc.params or {}
         message_data = params.get("message", {})
         session_id = params.get("sessionId")
@@ -223,35 +223,56 @@ class A2AServer:
 
         context = AgentContext(session_id=session_id or uuid.uuid4().hex)
 
-        async def executor(task: Task) -> A2AMessage:
-            response = await self.agent.run(message, context)
-            return response
-
-        task = await self.task_manager.send_task(
-            message=message,
-            session_id=context.session_id,
-            task_id=task_id,
-            executor=executor,
-        )
-
         async def event_stream():
-            q = self.task_manager.subscribe(task.id)
+            q = self.task_manager.subscribe(task_id or "stream")
             try:
-                last_state = None
-                while True:
-                    try:
-                        t: Task = await asyncio.wait_for(q.get(), timeout=30.0)
-                        if t.status.state != last_state:
-                            payload = self._serialize_task(t)
-                            yield f"event: status\ndata: {json.dumps(payload, ensure_ascii=False)}\n\n"
-                            last_state = t.status.state
-                        if t.is_terminal():
-                            yield f"event: done\ndata: {json.dumps({'task_id': task.id})}\n\n"
-                            break
-                    except asyncio.TimeoutError:
-                        yield ": ping\n\n"
+                # Mark task as working
+                yield f"event: status\ndata: {json.dumps({'status': {'state': 'working'}}, ensure_ascii=False)}\n\n"
+
+                # Stream from agent
+                full_response = ""
+                agent_name = self.agent.name
+                try:
+                    async for chunk in self.agent.stream(message, context):
+                        chunk_type = chunk.get("type", "")
+
+                        if chunk_type == "content":
+                            delta = chunk.get("delta", "")
+                            full_response += chunk.get("accumulated", delta)
+                            # Emit token-level content event
+                            yield f"event: content\ndata: {json.dumps({'text': delta, 'accumulated': full_response}, ensure_ascii=False)}\n\n"
+
+                        elif chunk_type == "done":
+                            full_response = chunk.get("final", full_response)
+                            agent_name = chunk.get("agent", agent_name)
+
+                except Exception as e:
+                    logger.error("stream_agent_error", error=str(e))
+                    full_response = f"Помилка: {str(e)}"
+
+                # Emit final response as artifact
+                artifact = {
+                    "type": "text",
+                    "content": full_response,
+                }
+                status_payload = {
+                    "status": {
+                        "state": "completed",
+                        "message": {
+                            "role": "agent",
+                            "parts": [{"type": "text", "text": full_response}],
+                            "metadata": {"agent": agent_name},
+                        },
+                    },
+                    "artifacts": [artifact],
+                }
+                yield f"event: status\ndata: {json.dumps(status_payload, ensure_ascii=False)}\n\n"
+
+                # Done
+                yield f"event: done\ndata: {json.dumps({'task_id': task_id or 'stream', 'response': full_response}, ensure_ascii=False)}\n\n"
+
             finally:
-                self.task_manager.unsubscribe(task.id, q)
+                self.task_manager.unsubscribe(task_id or "stream", q)
 
         return StreamingResponse(
             event_stream(),

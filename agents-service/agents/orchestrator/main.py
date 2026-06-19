@@ -1,5 +1,6 @@
 """Orchestrator main entry point."""
 import asyncio
+import os
 import sys
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -54,11 +55,12 @@ def create_app() -> FastAPI:
     )
 
     # Add custom endpoints on top of A2A server
+    cors_origins = os.environ.get("CORS_ORIGINS", "http://localhost:3000,http://localhost").split(",")
     server.app.add_middleware(
         CORSMiddleware,
-        allow_origins=["*"],
+        allow_origins=cors_origins,
         allow_credentials=True,
-        allow_methods=["*"],
+        allow_methods=["GET", "POST", "PUT", "DELETE"],
         allow_headers=["*"],
     )
 

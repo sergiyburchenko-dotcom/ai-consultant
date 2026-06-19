@@ -72,7 +72,7 @@ services:
       - agent-network
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "curl", "-fs", "http://localhost/health"]
+      test: ["CMD", "curl", "-f", "http://localhost:80/health"]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -188,6 +188,7 @@ services:
       - TTS_SERVICE_URL=http://tts-service:8003
       - STT_SERVICE_URL=http://stt-service:8002
       - INTERNAL_SERVICE_TOKEN=${INTERNAL_SERVICE_TOKEN}
+      - CORS_ORIGINS=http://localhost:3000,http://localhost,http://31.128.183.2
       - LOG_LEVEL=${LOG_LEVEL:-INFO}
     depends_on:
       llm-service:
@@ -204,6 +205,8 @@ services:
         condition: service_healthy
       documents-agent:
         condition: service_healthy
+    volumes:
+      - ./data/kb:/app/data/kb:ro
     networks:
       - agent-network
     restart: unless-stopped
@@ -602,7 +605,7 @@ services:
     container_name: ai-consultant-chromadb
     environment:
       - ANONYMIZED_TELEMETRY=False
-      - ALLOW_RESET=True
+      - ALLOW_RESET=False
     volumes:
       - chromadb-data:/chroma/chroma-data
     expose:

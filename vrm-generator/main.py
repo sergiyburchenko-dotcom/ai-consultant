@@ -19,10 +19,11 @@ from fastapi.middleware.cors import CORSMiddleware
 
 app = FastAPI(title="VRM Generator", version="1.0.0")
 
+cors_origins = os.environ.get("CORS_ORIGINS", "http://localhost:3000,http://localhost").split(",")
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["*"],
+    allow_origins=cors_origins,
+    allow_methods=["GET", "POST", "PUT", "DELETE"],
     allow_headers=["*"],
 )
 

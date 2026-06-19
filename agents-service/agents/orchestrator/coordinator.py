@@ -145,6 +145,78 @@ class MultiAgentCoordinator:
                 "elapsed": elapsed,
             }
 
+    async def call_agent_streaming(
+        self,
+        agent: AgentEndpoint,
+        message: str,
+        session_id: Optional[str] = None,
+        context: Optional[Dict] = None,
+    ):
+        """
+        Call a specialist agent via A2A tasks/sendSubscribe (streaming).
+
+        Yields content deltas as they arrive.
+        """
+        a2a_message = A2AMessage.user_text(message, metadata=context or {})
+
+        payload = {
+            "jsonrpc": "2.0",
+            "id": f"req-{int(time.time() * 1000)}",
+            "method": "tasks/sendSubscribe",
+            "params": {
+                "message": a2a_message.model_dump(),
+                "sessionId": session_id,
+            },
+        }
+
+        import httpx
+        async with httpx.AsyncClient(timeout=120.0) as client:
+            async with client.stream(
+                "POST",
+                f"{agent.url}/a2a/json-rpc",
+                json=payload,
+            ) as resp:
+                async for line in resp.aiter_lines():
+                    line = line.strip()
+                    if not line:
+                        continue
+                    if line.startswith("event: "):
+                        event_type = line[7:]
+                    elif line.startswith("data: "):
+                        data_str = line[6:]
+                        try:
+                            data = json.loads(data_str)
+                        except json.JSONDecodeError:
+                            continue
+
+                        if event_type == "content":
+                            yield {
+                                "type": "content",
+                                "text": data.get("text", ""),
+                                "accumulated": data.get("accumulated", ""),
+                            }
+                        elif event_type == "status":
+                            status = data.get("status", {})
+                            if status.get("state") == "completed":
+                                artifacts = data.get("artifacts", [])
+                                full_text = ""
+                                for a in artifacts:
+                                    if a.get("type") == "text":
+                                        full_text += a.get("content", "")
+                                msg_meta = status.get("message", {}).get("metadata", {})
+                                yield {
+                                    "type": "final",
+                                    "text": full_text,
+                                    "agent": msg_meta.get("agent", agent.domain),
+                                    "sources": data.get("metadata", {}).get("sources", []),
+                                }
+                        elif event_type == "done":
+                            yield {
+                                "type": "done",
+                                "response": data.get("response", ""),
+                            }
+                            return
+
     async def call_agents_parallel(
         self,
         agents: List[AgentEndpoint],
