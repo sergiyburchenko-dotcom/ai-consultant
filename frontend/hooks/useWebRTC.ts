@@ -61,6 +61,9 @@ export function useWebRTC(opts: UseWebRTCOpts = {}) {
       const pc = new RTCPeerConnection({ iceServers });
       pcRef.current = pc;
 
+      // Tell Chrome we want to receive video (creates m=video transceiver in offer)
+      pc.addTransceiver("video", { direction: "recvonly" });
+
       // 3. Handle incoming video track from server
       const remoteStream = new MediaStream();
       streamRef.current = remoteStream;

@@ -90,25 +90,9 @@ class Settings(BaseSettings):
     ENABLE_WEBRTC: bool = True
     WEBRTC_ICE_SERVERS: List[Dict] = [
         {"urls": ["stun:stun.l.google.com:19302"]},
-        {
-            "urls": [
-                "turn:31.128.183.2:3478?transport=tcp",
-                "turn:31.128.183.2:3478?transport=udp",
-            ],
-            "username": "consultant",
-            "credential": "consultant123",
-        },
     ]
     WEBRTC_ICE_SERVERS_INTERNAL: List[Dict] = [
         {"urls": ["stun:stun.l.google.com:19302"]},
-        {
-            "urls": [
-                "turn:coturn:3478?transport=tcp",
-                "turn:coturn:3478?transport=udp",
-            ],
-            "username": "consultant",
-            "credential": "consultant123",
-        },
     ]
     WEBRTC_VIDEO_CODEC: str = "VP8"  # VP8, VP9, H264
     WEBRTC_VIDEO_BITRATE: int = 1500000  # 1.5 Mbps

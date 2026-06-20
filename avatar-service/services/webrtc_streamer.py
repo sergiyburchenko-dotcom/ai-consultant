@@ -22,6 +22,14 @@ def _get_aiortc():
     global _aiortc
     if _aiortc is None:
         import aiortc as _mod
+        # Monkey-patch and_direction in rtcpeerconnection to handle None values gracefully
+        from aiortc import rtcpeerconnection as _rpc
+        _orig_and_direction = _rpc.and_direction
+        def _safe_and_direction(a, b):
+            if a is None or b is None:
+                return a if a is not None else (b if b is not None else "inactive")
+            return _orig_and_direction(a, b)
+        _rpc.and_direction = _safe_and_direction
         _aiortc = _mod
     return _aiortc
 
@@ -239,8 +247,10 @@ class WebRTCStreamer:
         peer.last_activity = time.time()
 
         if peer.pc is None:
+            fallback_sdp = self._generate_answer_sdp(sdp)
+            fallback_sdp = self._fix_sdp_answer(fallback_sdp)
             return {
-                "sdp": self._generate_answer_sdp(sdp),
+                "sdp": fallback_sdp,
                 "type": "answer",
                 "session_id": session_id,
             }
@@ -253,16 +263,20 @@ class WebRTCStreamer:
             remote_desc = aiortc.RTCSessionDescription(sdp=sdp, type=sdp_type)
             await peer.pc.setRemoteDescription(remote_desc)
 
-            # Fix transceiver directions — aiortc sometimes leaves direction as None
-            # for transceivers created from the remote offer
+            # Fix transceiver directions — aiortc sometimes leaves direction/_offerDirection as None
+            # for transceivers created from the remote offer, which causes
+            # and_direction() in setLocalDescription to throw ValueError: None is not in list
             for transceiver in peer.pc.getTransceivers():
-                if transceiver.direction is None or transceiver.direction == "inactive":
-                    # For video transceivers, set to "sendonly" (server sends video)
-                    if transceiver.kind == "video":
+                if transceiver.kind == "video":
+                    if transceiver.direction != "sendonly":
                         transceiver.direction = "sendonly"
-                    elif transceiver.kind == "audio":
-                        # Server doesn't send audio — mark inactive
+                    if getattr(transceiver, "_offerDirection", None) is None:
+                        transceiver._offerDirection = "recvonly"
+                elif transceiver.kind == "audio":
+                    if transceiver.direction != "inactive":
                         transceiver.direction = "inactive"
+                    if getattr(transceiver, "_offerDirection", None) is None:
+                        transceiver._offerDirection = "inactive"
 
             for candidate_data in peer._pending_candidates:
                 try:
@@ -283,9 +297,15 @@ class WebRTCStreamer:
             peer._pending_candidates.clear()
 
             answer = await peer.pc.createAnswer()
-            await peer.pc.setLocalDescription(answer)
+            try:
+                await peer.pc.setLocalDescription(answer)
+            except Exception as gather_err:
+                logger.warning("webrtc_ice_gather_failed", session_id=session_id, error=str(gather_err))
+                # ICE gathering failed (e.g. TURN 401). aiortc may not set localDescription
+                # if __gather() fails. Fall through using the raw answer SDP from createAnswer().
 
-            answer_sdp = peer.pc.localDescription.sdp
+            answer_sdp = (peer.pc.localDescription.sdp if peer.pc.localDescription else answer.sdp)
+            logger.info("webrtc_answer_raw", session_id=session_id, raw_length=len(answer_sdp), raw_preview=answer_sdp[:500])
             answer_sdp = self._fix_sdp_answer(answer_sdp)
             logger.info("webrtc_answer_generated", session_id=session_id, sdp=answer_sdp)
 
@@ -296,14 +316,16 @@ class WebRTCStreamer:
 
             return {
                 "sdp": answer_sdp,
-                "type": peer.pc.localDescription.type,
+                "type": "answer",
                 "session_id": session_id,
             }
 
         except Exception as e:
             logger.error("webrtc_offer_failed", session_id=session_id, error=str(e), exc_info=True)
+            fallback_sdp = self._generate_answer_sdp(sdp)
+            fallback_sdp = self._fix_sdp_answer(fallback_sdp)
             return {
-                "sdp": self._generate_answer_sdp(sdp),
+                "sdp": fallback_sdp,
                 "type": "answer",
                 "session_id": session_id,
             }
@@ -530,7 +552,7 @@ class WebRTCStreamer:
             "a=ice-ufrag:fake\r\n"
             "a=ice-pwd:fakepassword123456789\r\n"
             "a=fingerprint:sha-256 00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00\r\n"
-            "a=setup:passive\r\n"
+            "a=setup:active\r\n"
         )
 
     async def _cleanup_loop(self) -> None:
