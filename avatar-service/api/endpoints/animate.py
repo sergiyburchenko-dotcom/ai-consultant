@@ -317,7 +317,9 @@ async def _process_audio_ws(
     resolution: str,
     pipeline: Audio2VideoPipeline,
 ):
-    """Process accumulated audio and stream frames via WebSocket."""
+    """Process accumulated audio and stream frames via WebSocket + mediasoup."""
+    from api.endpoints.mediasoup import push_frame_to_mediasoup, _broadcasters
+
     # Convert PCM int16 → float32
     audio_int16 = np.frombuffer(audio_bytes, dtype=np.int16)
     audio_float = audio_int16.astype(np.float32) / 32767.0
@@ -334,6 +336,28 @@ async def _process_audio_ws(
         chunk_size=5,
     ):
         frames_b64 = VideoHandler.frames_to_base64_stream(chunk["frames"], quality=70)
+
+        # Push frames to mediasoup for WebRTC consumers
+        for frame_idx, frame in enumerate(chunk["frames"]):
+            for session_id, broadcaster in list(_broadcasters.items()):
+                try:
+                    if broadcaster.is_connected and broadcaster.ffmpeg_process:
+                        # Resize frame to match FFmpeg input size
+                        target_w = getattr(broadcaster, '_target_width', 256)
+                        target_h = getattr(broadcaster, '_target_height', 256)
+                        h, w = frame.shape[:2]
+                        if w != target_w or h != target_h:
+                            from PIL import Image as PILImage
+                            img = PILImage.fromarray(frame)
+                            img = img.resize((target_w, target_h), PILImage.Resampling.LANCZOS)
+                            frame_resized = np.array(img)
+                        else:
+                            frame_resized = frame
+                        await push_frame_to_mediasoup(session_id, frame_resized)
+                except Exception as e:
+                    logger.debug(f"Mediasoup push frame error for {session_id}: {e}")
+
+        # Send frames via WebSocket
         for i, b64 in enumerate(frames_b64):
             await websocket.send_json({
                 "type": "frame",
