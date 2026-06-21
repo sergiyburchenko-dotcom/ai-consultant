@@ -18,6 +18,7 @@ export function GLBAvatar({ url, lipSyncData, onHeadPosition }: GLBAvatarProps) 
   const morphMeshRef = useRef<THREE.Mesh | null>(null);
   const jawBoneRef = useRef<THREE.Bone | null>(null);
   const originalMorphRef = useRef<Map<string, number>>(new Map());
+  const frameLogCountRef = useRef(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -75,23 +76,22 @@ export function GLBAvatar({ url, lipSyncData, onHeadPosition }: GLBAvatarProps) 
               mat.needsUpdate = true;
             }
 
-            if (obj.morphTargetDictionary && !morphMeshRef.current) {
-              // Only assign as fallback — we'll replace it if we find mouth morphs
+            // RPM models: all meshes share same morphTargetDictionary, but only
+            // Wolf3D_Head has actual vertex deltas for mouth shapes.
+            // Select Wolf3D_Head explicitly for lip-sync.
+            if (obj.name === "Wolf3D_Head" && obj.morphTargetDictionary) {
               morphMeshRef.current = obj;
-              console.log("[GLBAvatar] Temporary morph mesh:", obj.name);
+              const allNames = Object.keys(obj.morphTargetDictionary);
+              const mouthNames = allNames.filter(n => n.toLowerCase().includes("mouth") || n.toLowerCase().includes("jaw") || n.toLowerCase().includes("viseme"));
+              console.log("[GLBAvatar] Selected Wolf3D_Head. Total:", allNames.length, "Mouth/Jaw/Viseme:", mouthNames.length);
+              console.log("[GLBAvatar] Mouth targets:", mouthNames);
+              console.log("[GLBAvatar] morphTargetInfluences length:", obj.morphTargetInfluences?.length);
+              console.log("[GLBAvatar] morphTargetInfluences[0..5]:", obj.morphTargetInfluences?.slice(0, 5));
+            } else if (obj.morphTargetDictionary && !morphMeshRef.current) {
+              morphMeshRef.current = obj;
             }
 
             if (obj.morphTargetDictionary) {
-              const hasMouthMorphs = Object.keys(obj.morphTargetDictionary).some(
-                (name) => name.toLowerCase().includes("mouth") || name.toLowerCase().includes("jaw")
-              );
-              if (hasMouthMorphs) {
-                morphMeshRef.current = obj;
-                const allNames = Object.keys(obj.morphTargetDictionary);
-                console.log("[GLBAvatar] Selected morph mesh:", obj.name, "total targets:", allNames.length);
-                console.log("[GLBAvatar] Mouth/Jaw targets:", allNames.filter(n => n.toLowerCase().includes("mouth") || n.toLowerCase().includes("jaw")));
-              }
-
               const dict = obj.morphTargetDictionary;
               for (const name of Object.keys(dict)) {
                 originalMorphRef.current.set(name, 0);
@@ -178,17 +178,29 @@ export function GLBAvatar({ url, lipSyncData, onHeadPosition }: GLBAvatarProps) 
         : 0;
       const mouthWide = lipSyncData ? Math.min(1, lipSyncData.ee * 0.6) : 0;
 
-      if (lipSyncData && lipSyncData.aa > 0.01) {
-        console.log("[GLBAvatar] LipSync active:", lipSyncData, "→ mouthOpen:", mouthOpen.toFixed(3), "mouthWide:", mouthWide.toFixed(3));
-      }
-
       for (const [name, idx] of Object.entries(dict)) {
         const lower = name.toLowerCase();
         if (lower.includes("mouth") && lower.includes("open")) {
-          influences[idx] = THREE.MathUtils.lerp(influences[idx] || 0, mouthOpen, 0.3);
+          influences[idx] = THREE.MathUtils.lerp(influences[idx] || 0, mouthOpen, 0.5);
         } else if (lower.includes("mouth") && (lower.includes("wide") || lower.includes("stretch"))) {
-          influences[idx] = THREE.MathUtils.lerp(influences[idx] || 0, mouthWide, 0.3);
+          influences[idx] = THREE.MathUtils.lerp(influences[idx] || 0, mouthWide, 0.5);
         }
+      }
+
+      frameLogCountRef.current++;
+      if (frameLogCountRef.current === 1) {
+        const mouthTargets = Object.entries(dict).filter(([n]) => n.toLowerCase().includes("mouth") || n.toLowerCase().includes("jaw"));
+        console.log("[GLBAvatar] Wolf3D_Head mouth/jaw morphs:", mouthTargets.map(([n, i]) => `${n}=${i}`));
+        const mouthOpenIdx = dict["mouthOpen"];
+        if (mouthOpenIdx !== undefined) {
+          console.log("[GLBAvatar] mouthOpen index:", mouthOpenIdx, "influences.length:", influences.length, "current:", influences[mouthOpenIdx]);
+        } else {
+          console.log("[GLBAvatar] WARNING: 'mouthOpen' NOT in morphTargetDictionary! Available:", Object.keys(dict).slice(0, 20));
+        }
+      }
+      if (lipSyncData && frameLogCountRef.current % 60 === 0) {
+        const mouthOpenIdx = dict["mouthOpen"];
+        console.log("[GLBAvatar] frame", frameLogCountRef.current, "mouthOpen:", mouthOpenIdx !== undefined ? influences[mouthOpenIdx]?.toFixed(3) : "NOT FOUND", "aa:", lipSyncData.aa?.toFixed(3));
       }
     }
 

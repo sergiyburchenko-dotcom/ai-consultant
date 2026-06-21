@@ -128,24 +128,31 @@ export function useAvatarAudio(): UseAvatarAudioReturn {
         const dataArray = new Uint8Array(analyser.frequencyBinCount);
         analyser.getByteFrequencyData(dataArray);
 
-        // Speech frequencies: 85-300 Hz fundamental, harmonics up to 3kHz
-        // With fftSize=256, sampleRate≈48000, bin width ≈ 187.5 Hz
-        // bins: 0=0Hz, 1=187Hz, 2=375Hz, 3=562Hz, 4=750Hz, 5=937Hz, ...
-        const rms = Math.sqrt(dataArray.reduce((s, v) => s + v * v, 0) / dataArray.length) / 255;
-        const low = dataArray.slice(0, 4).reduce((a, b) => a + b, 0) / (4 * 255);
-        const mid = dataArray.slice(4, 16).reduce((a, b) => a + b, 0) / (12 * 255);
-        const high = dataArray.slice(16, 48).reduce((a, b) => a + b, 0) / (32 * 255);
+        // Energy analysis
         const peak = Math.max(...dataArray) / 255;
+        const rms = Math.sqrt(dataArray.reduce((s, v) => s + v * v, 0) / dataArray.length) / 255;
 
-        const aa = Math.min(1, low * 4.0);
-        const oh = Math.min(1, mid * 3.0);
-        const ee = Math.min(1, high * 5.0);
+        // Band energy ratios for mouth shape variation
+        const low = dataArray.slice(0, 8).reduce((a, b) => a + b, 0) / (8 * 255);
+        const mid = dataArray.slice(8, 32).reduce((a, b) => a + b, 0) / (24 * 255);
+        const high = dataArray.slice(32, 64).reduce((a, b) => a + b, 0) / (32 * 255);
+
+        // Use peak energy for mouth opening (0-1 range naturally)
+        const energy = Math.min(1, peak * 1.2);
+        // Use band ratios for mouth shape: low-heavy=round, high-wide=stretch
+        const bandTotal = low + mid + high + 0.001;
+        const lowRatio = low / bandTotal;
+        const highRatio = high / bandTotal;
+
+        const aa = energy;
+        const oh = energy * lowRatio * 2.0;
+        const ee = energy * highRatio * 3.0;
 
         if (frame % 30 === 0) {
-          console.log("[AvatarAudio] Freq:", { rms: rms.toFixed(3), peak: peak.toFixed(3), low: low.toFixed(3), mid: mid.toFixed(3), high: high.toFixed(3), aa: aa.toFixed(3), oh: oh.toFixed(3), ee: ee.toFixed(3) });
+          console.log("[AvatarAudio] Freq:", { peak: peak.toFixed(3), rms: rms.toFixed(3), energy: energy.toFixed(3), aa: aa.toFixed(3), oh: oh.toFixed(3), ee: ee.toFixed(3) });
         }
 
-        if (peak > 0.02) {
+        if (peak > 0.03) {
           setLipSyncData({ aa, ih: ee * 0.5, ou: oh * 0.6, ee, oh });
         } else {
           setLipSyncData(null);
