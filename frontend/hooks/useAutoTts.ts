@@ -78,6 +78,7 @@ export function useAutoTts() {
       const sentence = sentenceQueueRef.current.shift()!;
       const blob = await synthesizeSentence(sentence);
       if (blob) {
+        setAudioBlob(blob);
         await playSentenceAudio(blob);
       }
     }

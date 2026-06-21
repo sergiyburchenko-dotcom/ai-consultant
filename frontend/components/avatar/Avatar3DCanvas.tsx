@@ -48,7 +48,7 @@ function Scene({
 
   useEffect(() => {
     if (audioBlob && isSpeaking) {
-      play(audioBlob);
+      play(audioBlob, { skipPlayback: true });
     } else if (!isSpeaking) {
       stop();
     }

@@ -75,8 +75,22 @@ export function GLBAvatar({ url, lipSyncData, onHeadPosition }: GLBAvatarProps) 
               mat.needsUpdate = true;
             }
 
-            if (!morphMeshRef.current && obj.morphTargetDictionary) {
+            if (obj.morphTargetDictionary && !morphMeshRef.current) {
+              // Only assign as fallback — we'll replace it if we find mouth morphs
               morphMeshRef.current = obj;
+              console.log("[GLBAvatar] Temporary morph mesh:", obj.name);
+            }
+
+            if (obj.morphTargetDictionary) {
+              const hasMouthMorphs = Object.keys(obj.morphTargetDictionary).some(
+                (name) => name.toLowerCase().includes("mouth") || name.toLowerCase().includes("jaw")
+              );
+              if (hasMouthMorphs) {
+                morphMeshRef.current = obj;
+                const allNames = Object.keys(obj.morphTargetDictionary);
+                console.log("[GLBAvatar] Selected morph mesh:", obj.name, "total targets:", allNames.length);
+                console.log("[GLBAvatar] Mouth/Jaw targets:", allNames.filter(n => n.toLowerCase().includes("mouth") || n.toLowerCase().includes("jaw")));
+              }
 
               const dict = obj.morphTargetDictionary;
               for (const name of Object.keys(dict)) {
@@ -163,6 +177,10 @@ export function GLBAvatar({ url, lipSyncData, onHeadPosition }: GLBAvatarProps) 
         ? Math.min(1, (lipSyncData.aa + lipSyncData.ou) * 0.8)
         : 0;
       const mouthWide = lipSyncData ? Math.min(1, lipSyncData.ee * 0.6) : 0;
+
+      if (lipSyncData && lipSyncData.aa > 0.01) {
+        console.log("[GLBAvatar] LipSync active:", lipSyncData, "→ mouthOpen:", mouthOpen.toFixed(3), "mouthWide:", mouthWide.toFixed(3));
+      }
 
       for (const [name, idx] of Object.entries(dict)) {
         const lower = name.toLowerCase();

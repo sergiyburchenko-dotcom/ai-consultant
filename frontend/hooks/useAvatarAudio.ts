@@ -2,10 +2,14 @@
 
 import { useCallback, useRef, useState } from "react";
 
+interface PlayOptions {
+  skipPlayback?: boolean;
+}
+
 interface UseAvatarAudioReturn {
   analyserNode: AnalyserNode | null;
   lipSyncData: { aa: number; ih: number; ou: number; ee: number; oh: number } | null;
-  play: (blob: Blob) => Promise<void>;
+  play: (blob: Blob, options?: PlayOptions) => Promise<void>;
   stop: () => void;
   isPlaying: boolean;
 }
@@ -14,11 +18,14 @@ const MODEL_URL = "/headaudio/model-en-mixed.bin";
 const WORKLET_URL = "/headaudio/headworklet.mjs";
 
 // Dynamic import helper that works with webpack
+// headaudio.mjs has relative imports (./parameters.mjs etc.) that break from blob URLs
+// Fix: replace relative paths with absolute URLs before creating blob
 async function importHeadAudio(): Promise<any> {
-  const url = `${typeof window !== "undefined" ? window.location.origin : ""}/headaudio/headaudio.mjs`;
-  const resp = await fetch(url);
-  const text = await resp.text();
-  // Evaluate the module code
+  const baseUrl = typeof window !== "undefined" ? window.location.origin : "";
+  const resp = await fetch(`${baseUrl}/headaudio/headaudio.mjs`);
+  let text = await resp.text();
+  // Rewrite relative imports to absolute URLs
+  text = text.replace(/from\s+["']\.\/([\w.-]+\.mjs)["']/g, `from "${baseUrl}/headaudio/$1"`);
   const blob = new Blob([text], { type: "application/javascript" });
   const blobUrl = URL.createObjectURL(blob);
   const mod = await import(/* webpackIgnore: true */ blobUrl);
@@ -36,6 +43,8 @@ export function useAvatarAudio(): UseAvatarAudioReturn {
   const [analyserNode, setAnalyserNode] = useState<AnalyserNode | null>(null);
   const [lipSyncData, setLipSyncData] = useState<{ aa: number; ih: number; ou: number; ee: number; oh: number } | null>(null);
   const animFrameRef = useRef<number>(0);
+  const lipSyncFrameCountRef = useRef(0);
+  const lastDebugLogRef = useRef(0);
 
   const getCtx = useCallback(() => {
     if (!audioCtxRef.current || audioCtxRef.current.state === "closed") {
@@ -102,26 +111,41 @@ export function useAvatarAudio(): UseAvatarAudioReturn {
   }, []);
 
   const startLipSyncLoop = useCallback(() => {
+    lipSyncFrameCountRef.current = 0;
     const update = () => {
-      // If HeadAudio provides values, use them
+      lipSyncFrameCountRef.current++;
+      const frame = lipSyncFrameCountRef.current;
+
+      if (frame === 1) {
+        console.log("[AvatarAudio] Lip-sync loop started. HeadAudio:", !!headAudioRef.current, "Analyser:", !!analyserRef.current);
+      }
+
+      // HeadAudio viseme path
       if (lipSyncRef.current && (lipSyncRef.current.aa > 0.01 || lipSyncRef.current.ih > 0.01)) {
         setLipSyncData({ ...lipSyncRef.current });
       } else if (analyserRef.current) {
-        // Fallback: frequency analysis from AnalyserNode
         const analyser = analyserRef.current;
         const dataArray = new Uint8Array(analyser.frequencyBinCount);
         analyser.getByteFrequencyData(dataArray);
 
-        // Simple frequency band mapping to mouth shapes
-        const low = dataArray.slice(0, 8).reduce((a, b) => a + b, 0) / (8 * 255);
-        const mid = dataArray.slice(8, 32).reduce((a, b) => a + b, 0) / (24 * 255);
-        const high = dataArray.slice(32, 64).reduce((a, b) => a + b, 0) / (32 * 255);
+        // Speech frequencies: 85-300 Hz fundamental, harmonics up to 3kHz
+        // With fftSize=256, sampleRate≈48000, bin width ≈ 187.5 Hz
+        // bins: 0=0Hz, 1=187Hz, 2=375Hz, 3=562Hz, 4=750Hz, 5=937Hz, ...
+        const rms = Math.sqrt(dataArray.reduce((s, v) => s + v * v, 0) / dataArray.length) / 255;
+        const low = dataArray.slice(0, 4).reduce((a, b) => a + b, 0) / (4 * 255);
+        const mid = dataArray.slice(4, 16).reduce((a, b) => a + b, 0) / (12 * 255);
+        const high = dataArray.slice(16, 48).reduce((a, b) => a + b, 0) / (32 * 255);
+        const peak = Math.max(...dataArray) / 255;
 
-        const aa = Math.min(1, low * 2.5);
-        const oh = Math.min(1, mid * 2.0);
-        const ee = Math.min(1, high * 3.0);
+        const aa = Math.min(1, low * 4.0);
+        const oh = Math.min(1, mid * 3.0);
+        const ee = Math.min(1, high * 5.0);
 
-        if (aa > 0.05 || oh > 0.05 || ee > 0.05) {
+        if (frame % 30 === 0) {
+          console.log("[AvatarAudio] Freq:", { rms: rms.toFixed(3), peak: peak.toFixed(3), low: low.toFixed(3), mid: mid.toFixed(3), high: high.toFixed(3), aa: aa.toFixed(3), oh: oh.toFixed(3), ee: ee.toFixed(3) });
+        }
+
+        if (peak > 0.02) {
           setLipSyncData({ aa, ih: ee * 0.5, ou: oh * 0.6, ee, oh });
         } else {
           setLipSyncData(null);
@@ -140,8 +164,9 @@ export function useAvatarAudio(): UseAvatarAudioReturn {
   }, []);
 
   const play = useCallback(
-    async (blob: Blob) => {
+    async (blob: Blob, options?: PlayOptions) => {
       try {
+        console.log("[AvatarAudio] play() called, skipPlayback:", options?.skipPlayback ?? false, "blob size:", blob.size);
         const ctx = getCtx();
         if (!ctx) throw new Error("Failed to create AudioContext");
         if (ctx.state === "suspended") await ctx.resume();
@@ -159,31 +184,32 @@ export function useAvatarAudio(): UseAvatarAudioReturn {
         const source = ctx.createBufferSource();
         source.buffer = audioBuffer;
 
-        // Init HeadAudio if not ready
         const headaudio = await ensureHeadAudio(ctx);
 
-        // Reset lip sync values
         lipSyncRef.current = { aa: 0, ih: 0, ou: 0, ee: 0, oh: 0 };
 
-        // Get analyser for fallback lip-sync
-        const analyser = getAnalyser();
-
         if (headaudio) {
-          // HeadAudio is analysis-only (no audio output)
-          // Connect: source → HeadAudio (viseme detection)
           source.connect(headaudio);
         }
 
-        // Always start lip-sync loop (HeadAudio or fallback frequency analysis)
         startLipSyncLoop();
 
-        // Audio playback: source → analyser → (Avatar3DCanvas handles gain→destination)
-        // The analyser also provides fallback lip-sync via frequency analysis
-        if (analyser) {
-          source.connect(analyser);
-          // Don't connect to destination here — Avatar3DCanvas does it via gain node
+        if (options?.skipPlayback) {
+          // Lip-sync analysis only — no audio output
+          // Store analyser in ref for fallback frequency loop, but don't expose via state
+          const analysisAnalyser = ctx.createAnalyser();
+          analysisAnalyser.fftSize = 256;
+          analysisAnalyser.smoothingTimeConstant = 0.5;
+          analyserRef.current = analysisAnalyser;
+          source.connect(analysisAnalyser);
         } else {
-          source.connect(ctx.destination);
+          // Normal mode: audio playback + lip-sync
+          const analyser = getAnalyser();
+          if (analyser) {
+            source.connect(analyser);
+          } else {
+            source.connect(ctx.destination);
+          }
         }
 
         source.onended = () => {
