@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Canvas } from "@react-three/fiber";
 import { OrbitControls, Environment } from "@react-three/drei";
 import { useAvatarAudio } from "@/hooks/useAvatarAudio";
@@ -21,12 +21,9 @@ export default function Avatar3DCanvas({
 }: Avatar3DCanvasProps) {
   return (
     <Canvas
-      camera={{ position: [0, 0.65, -0.9], fov: 25 }}
+      camera={{ position: [0, 1.5, 1.5], fov: 25 }}
       gl={{ antialias: true, alpha: true }}
-      style={{ background: "transparent", width: "100%", height: "100%" }}
-      onCreated={({ gl }) => {
-        gl.setClearColor(0x000000, 0);
-      }}
+      style={{ background: "#1a1a2e", width: "100%", height: "100%" }}
     >
       <Scene vrmUrl={vrmUrl} audioBlob={audioBlob} isSpeaking={isSpeaking} muted={muted} />
     </Canvas>
@@ -44,8 +41,10 @@ function Scene({
   isSpeaking?: boolean;
   muted: boolean;
 }) {
-  const { analyserNode, lipSyncData, play, stop, isPlaying } = useAvatarAudio();
+  const { analyserNode, lipSyncData, play, stop } = useAvatarAudio();
   const gainRef = useRef<GainNode | null>(null);
+  const controlsRef = useRef<any>(null);
+  const [headY, setHeadY] = useState(1.5);
 
   useEffect(() => {
     if (audioBlob && isSpeaking) {
@@ -58,7 +57,6 @@ function Scene({
   useEffect(() => {
     if (!analyserNode) return;
     const ctx = analyserNode.context as AudioContext;
-
     if (!gainRef.current) {
       const gain = ctx.createGain();
       gain.gain.value = muted ? 0 : 1;
@@ -80,22 +78,38 @@ function Scene({
     };
   }, []);
 
+  const handleHeadPosition = (y: number) => {
+    setHeadY(y);
+    if (controlsRef.current) {
+      controlsRef.current.target.set(0, y, 0);
+      controlsRef.current.update();
+    }
+  };
+
   return (
     <>
-      <ambientLight intensity={0.7} />
-      <directionalLight position={[1, 1, 1]} intensity={0.8} />
-      <directionalLight position={[-1, 0.5, -1]} intensity={0.3} />
+      <color attach="background" args={["#1a1a2e"]} />
+      <ambientLight intensity={0.5} />
+      <directionalLight position={[2, 3, 2]} intensity={1.2} color="#ffffff" />
+      <directionalLight position={[-2, 1, -1]} intensity={0.5} color="#e0e0ff" />
+      <pointLight position={[0, 2, 3]} intensity={0.6} color="#ffffff" />
+      <hemisphereLight args={["#b1e1ff", "#1a1a2e", 0.4]} />
 
-      <GLBAvatar url={vrmUrl} lipSyncData={lipSyncData || undefined} />
+      <GLBAvatar
+        url={vrmUrl}
+        lipSyncData={lipSyncData || undefined}
+        onHeadPosition={handleHeadPosition}
+      />
 
       <OrbitControls
-        target={[0, 1.0, 0]}
+        ref={controlsRef}
+        target={[0, headY, 0]}
         enablePan={false}
         enableZoom={true}
-        minDistance={1}
-        maxDistance={4}
-        minPolarAngle={Math.PI / 3}
-        maxPolarAngle={Math.PI / 1.8}
+        minDistance={0.3}
+        maxDistance={3}
+        minPolarAngle={Math.PI / 6}
+        maxPolarAngle={Math.PI / 1.5}
       />
 
       <Environment preset="studio" />

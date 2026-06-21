@@ -8,9 +8,10 @@ import * as THREE from "three";
 interface GLBAvatarProps {
   url: string;
   lipSyncData?: { aa: number; ih: number; ou: number; ee: number; oh: number };
+  onHeadPosition?: (y: number) => void;
 }
 
-export function GLBAvatar({ url, lipSyncData }: GLBAvatarProps) {
+export function GLBAvatar({ url, lipSyncData, onHeadPosition }: GLBAvatarProps) {
   const { scene, camera } = useThree();
   const groupRef = useRef<THREE.Group | null>(null);
   const cameraAdjustedRef = useRef(false);
@@ -32,18 +33,50 @@ export function GLBAvatar({ url, lipSyncData }: GLBAvatarProps) {
         if (cancelled) return;
 
         const group = new THREE.Group();
-        group.add(gltf.scene.clone(true));
+        const model = gltf.scene.clone(true);
+        group.add(model);
         scene.add(group);
         groupRef.current = group;
+
+        console.log("[GLBAvatar] Model loaded. Children:", model.children.length);
 
         group.traverse((obj) => {
           if (obj instanceof THREE.Mesh) {
             obj.frustumCulled = false;
 
+            console.log("[GLBAvatar] Mesh:", obj.name,
+              "verts:", obj.geometry.attributes.position?.count,
+              "faces:", obj.geometry.index ? obj.geometry.index.count / 3 : "none",
+              "material:", obj.material?.constructor?.name,
+              "morphTargets:", !!obj.morphTargetDictionary);
+
+            const mat = obj.material as THREE.MeshStandardMaterial;
+            if (mat) {
+              console.log("[GLBAvatar] Material:", {
+                color: mat.color?.getHexString(),
+                map: !!mat.map,
+                side: mat.side,
+                transparent: mat.transparent,
+                opacity: mat.opacity,
+              });
+
+              if (mat.color) {
+                const r = mat.color.r;
+                const g = mat.color.g;
+                const b = mat.color.b;
+                if (r < 0.05 && g < 0.05 && b < 0.05) {
+                  console.log("[GLBAvatar] Material is black! Forcing gray...");
+                  mat.color.set(0.8, 0.8, 0.8);
+                  mat.needsUpdate = true;
+                }
+              }
+
+              mat.side = THREE.DoubleSide;
+              mat.needsUpdate = true;
+            }
+
             if (!morphMeshRef.current && obj.morphTargetDictionary) {
               morphMeshRef.current = obj;
-
-              obj.traverse(() => {});
 
               const dict = obj.morphTargetDictionary;
               for (const name of Object.keys(dict)) {
@@ -59,8 +92,19 @@ export function GLBAvatar({ url, lipSyncData }: GLBAvatarProps) {
             }
           }
         });
+
+        const box = new THREE.Box3().setFromObject(group);
+        console.log("[GLBAvatar] Bounding box:", {
+          min: { x: box.min.x.toFixed(3), y: box.min.y.toFixed(3), z: box.min.z.toFixed(3) },
+          max: { x: box.max.x.toFixed(3), y: box.max.y.toFixed(3), z: box.max.z.toFixed(3) },
+          size: { x: (box.max.x - box.min.x).toFixed(3), y: (box.max.y - box.min.y).toFixed(3), z: (box.max.z - box.min.z).toFixed(3) },
+        });
       },
-      undefined,
+      (progress) => {
+        if (progress.total > 0) {
+          console.log("[GLBAvatar] Loading:", Math.round(progress.loaded / progress.total * 100) + "%");
+        }
+      },
       (error) => {
         console.error("[GLBAvatar] Load error:", error);
       },
@@ -83,15 +127,30 @@ export function GLBAvatar({ url, lipSyncData }: GLBAvatarProps) {
     const min = box.min;
     const max = box.max;
 
-    // Focus on head: top 25% of the model height
     const modelHeight = max.y - min.y;
-    const headCenterY = max.y - modelHeight * 0.12;
-    const headHeight = modelHeight * 0.25;
+    const centerY = (min.y + max.y) / 2;
 
-    const dist = Math.max(headHeight * 1.8, 0.8);
+    // Head is in the top 20% of the model
+    const headCenterY = max.y - modelHeight * 0.10;
 
-    camera.position.set(0, headCenterY + 0.05, -dist);
+    // Distance: enough to see head + shoulders
+    const dist = modelHeight * 0.45;
+
+    console.log("[GLBAvatar] Camera:", {
+      headY: headCenterY.toFixed(3),
+      dist: dist.toFixed(3),
+      height: modelHeight.toFixed(3),
+      min: min.y.toFixed(3),
+      max: max.y.toFixed(3),
+      centerY: centerY.toFixed(3),
+    });
+
+    if (onHeadPosition) onHeadPosition(headCenterY);
+
+    // Position camera at head level, looking at head
+    camera.position.set(0, headCenterY + modelHeight * 0.02, dist);
     camera.lookAt(0, headCenterY, 0);
+    camera.updateProjectionMatrix();
   });
 
   useFrame(() => {
