@@ -55,7 +55,10 @@ WORKDIR /app
 # our Cython<3.0 instead of installing Cython 3.x in build-isolation venv.
 COPY requirements.txt .
 # hadolint ignore=DL3013 - versions are in requirements.txt
-RUN pip install --no-cache-dir --no-build-isolation -r requirements.txt
+# CACHE BUST 2026-06-21: aiohttp + mediasoup support
+RUN pip install --no-cache-dir --no-build-isolation -r requirements.txt && \
+    pip install --no-cache-dir "aiohttp>=3.10.0" && \
+    python3 -c "import aiohttp; print('aiohttp OK:', aiohttp.__version__)"
 
 # App code
 COPY . .

@@ -20,6 +20,14 @@ from prometheus_client import (
 )
 
 from api.v1 import api_router
+try:
+    from api.endpoints.mediasoup import router as mediasoup_router
+    MEDIASOUP_AVAILABLE = True
+except ImportError as e:
+    MEDIASOUP_AVAILABLE = False
+    mediasoup_router = None
+    import logging as _logging
+    _logging.warning(f"Mediasoup module unavailable: {e}")
 from core.config import settings
 from core.exceptions import (
     AnimationError,
@@ -204,6 +212,8 @@ async def avatar_service_error_handler(request: Request, exc: AvatarServiceError
 
 # ==================== ROUTES ====================
 app.include_router(api_router, prefix="/api/v1")
+if MEDIASOUP_AVAILABLE and mediasoup_router:
+    app.include_router(mediasoup_router, prefix="/api/v1")
 
 # Static files (avatar images)
 if Path(settings.AVATAR_ASSETS_DIR).exists():
