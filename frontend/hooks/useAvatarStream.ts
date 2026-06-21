@@ -7,10 +7,11 @@ interface UseAvatarStreamOptions {
   onFrame?: (jpegBase64: string, frameIndex: number, timestamp: number) => void;
   onDone?: () => void;
   onError?: (error: string) => void;
+  enabled?: boolean;
 }
 
 export function useAvatarStream(options: UseAvatarStreamOptions = {}) {
-  const { onFrame, onDone, onError } = options;
+  const { onFrame, onDone, onError, enabled = true } = options;
   const selectedAvatarId = useSettingsStore((s) => s.selectedAvatarId);
   const avatarEnabled = useSettingsStore((s) => s.avatarEnabled);
 
@@ -40,6 +41,9 @@ export function useAvatarStream(options: UseAvatarStreamOptions = {}) {
     if (wsRef.current) {
       try { wsRef.current.close(); } catch {}
     }
+
+    const id = avatarIdRef.current;
+    if (!id || id.startsWith("vrm:")) return;
 
     const url = getWsUrl();
     if (!url) return;
@@ -96,13 +100,13 @@ export function useAvatarStream(options: UseAvatarStreamOptions = {}) {
   }, []);
 
   useEffect(() => {
-    if (!avatarEnabled) return;
+    if (!avatarEnabled || !enabled) return;
     const timer = setTimeout(connect, 500);
     return () => {
       clearTimeout(timer);
       disconnect();
     };
-  }, [avatarEnabled, connect, disconnect]);
+  }, [avatarEnabled, enabled, connect, disconnect]);
 
   const animate = useCallback(async (audioBlob: Blob): Promise<boolean> => {
     const ws = wsRef.current;

@@ -203,10 +203,13 @@ export function useWebRTC(opts: UseWebRTCOpts = {}) {
 
   // Auto-connect when enabled
   useEffect(() => {
-    if (enabled && state === "idle") {
+    if (enabled && state === "idle" && avatarId) {
       init();
     }
-  }, [enabled, state, init]);
+    if (!enabled && state !== "idle") {
+      cleanup();
+    }
+  }, [enabled, state, init, cleanup, avatarId]);
 
   return {
     state,
