@@ -131,12 +131,18 @@ class SileroTTS:
         # Defaults
         speaker = speaker or settings.DEFAULT_SPEAKER
         # Map frontend voice names to Silero v4_uk speakers
+        # Silero v4_uk only has mykyta (male) and random
+        # NOTE: No female Ukrainian speaker available in Silero
         speaker_map = {
-            "uk_ua_001": "mykyta",
-            "uk_ua_002": "random",
+            "uk_ua_001": "mykyta",    # Оксана (female label, but Silero only has male)
+            "uk_ua_002": "mykyta",    # Богдан (male)
+            "ru_ru_001": "baya",      # Алена (female)
+            "ru_ru_002": "mykyta",    # Дмитрий (male)
+            "en_en_001": "baya",      # Emma (female)
+            "en_en_002": "mykyta",    # John (male)
         }
         speaker = speaker_map.get(speaker, speaker)
-        valid_speakers = {"mykyta", "random"}
+        valid_speakers = {"mykyta", "random", "baya"}
         if speaker not in valid_speakers:
             speaker = "mykyta"
         speed = speed if speed is not None else settings.DEFAULT_SPEED
