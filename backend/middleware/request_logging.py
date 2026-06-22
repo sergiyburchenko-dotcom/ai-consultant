@@ -20,6 +20,10 @@ class RequestLoggingMiddleware(BaseHTTPMiddleware):
         request: Request,
         call_next: Callable[[Request], Awaitable[Response]],
     ) -> Response:
+        # Skip WebSocket upgrades (BaseHTTPMiddleware breaks WS protocol)
+        if request.scope.get("type") == "websocket":
+            return await call_next(request)
+
         # Generate request ID
         request_id = str(uuid.uuid4())
         request.state.request_id = request_id
