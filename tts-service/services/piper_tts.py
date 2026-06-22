@@ -31,12 +31,12 @@ class PiperTTS:
             "language": "uk",
             "gender": "female",
             "name": "Лада",
-            "sample_rate": 22050,
+            "sample_rate": 16000,
         },
     }
 
     def __init__(self):
-        self._loaded_voices: Dict[str, Any] = {}
+        self._voices: Dict[str, Any] = {}
         self._loaded = False
 
     async def load(self) -> None:
@@ -119,21 +119,21 @@ class PiperTTS:
             voice_def = self.VOICES[voice]
             model_path = PIPER_MODELS_DIR / voice_def["model"]
 
+            # Cache loaded voice model
+            if voice not in self._voices:
+                self._voices[voice] = PiperVoice.load(str(model_path))
+            piper_voice = self._voices[voice]
+
             start = time.time()
 
-            # Load Piper voice
-            piper_voice = PiperVoice.load(str(model_path))
-
-            # Synthesize
+            # synthesize() returns AudioChunk objects with audio_int16_array
             audio_chunks = []
-            for chunk in piper_voice.synthesize_stream_raw(text):
-                audio_chunks.append(chunk)
+            for chunk in piper_voice.synthesize(text):
+                audio_chunks.append(chunk.audio_int16_array)
 
-            audio_raw = b"".join(audio_chunks)
-            # Piper outputs 16-bit PCM at the model's sample rate
-            audio_np = np.frombuffer(audio_raw, dtype=np.int16)
-
-            sample_rate = voice_def["sample_rate"]
+            audio_np = np.concatenate(audio_chunks)
+            # Get sample_rate from the model config
+            sample_rate = getattr(piper_voice.config, "sample_rate", voice_def["sample_rate"])
             duration = len(audio_np) / sample_rate
             processing_time = time.time() - start
 
