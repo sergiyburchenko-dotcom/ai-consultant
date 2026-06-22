@@ -130,11 +130,22 @@ class SileroTTS:
 
         # Defaults
         speaker = speaker or settings.DEFAULT_SPEAKER
+
+        # Try Piper TTS for Ukrainian female voices (better quality)
+        piper_map = {
+            "uk_ua_001": "lada",   # Оксана → Piper Lada (female)
+        }
+        piper_voice = piper_map.get(speaker)
+        if piper_voice:
+            from services.piper_tts import piper_tts
+            result = await piper_tts.synthesize(text, voice=piper_voice, speed=speed or 1.0)
+            if result:
+                return result
+            # Fall through to Silero if Piper fails
+
         # Map frontend voice names to Silero v4_uk speakers
-        # Silero v4_uk only has mykyta (male) and random
-        # NOTE: No female Ukrainian speaker available in Silero
         speaker_map = {
-            "uk_ua_001": "mykyta",    # Оксана (female label, but Silero only has male)
+            "uk_ua_001": "mykyta",    # Оксана (Piper fallback: male Silero)
             "uk_ua_002": "mykyta",    # Богдан (male)
             "ru_ru_001": "baya",      # Алена (female)
             "ru_ru_002": "mykyta",    # Дмитрий (male)

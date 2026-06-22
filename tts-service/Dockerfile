@@ -49,6 +49,15 @@ COPY . .
 RUN mkdir -p /app/.cache/torch/hub && \
     python3 -c "import torch; torch.hub.load(repo_or_dir='snakers4/silero-models', model='silero_tts', language='uk', speaker='v4_uk', trust_repo=True)" || true
 
+# Download Piper Ukrainian female voice model (Lada)
+RUN mkdir -p /app/models/piper && \
+    curl -sfL -o /app/models/piper/uk_UA-lada-x_low.onnx \
+      "https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/uk/uk_UA/lada/x_low/uk_UA-lada-x_low.onnx?download=true" && \
+    curl -sfL -o /app/models/piper/uk_UA-lada-x_low.onnx.json \
+      "https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/uk/uk_UA/lada/x_low/uk_UA-lada-x_low.onnx.json?download=true" && \
+    echo "Piper Lada model downloaded" && \
+    ls -la /app/models/piper/
+
 # Non-root user
 RUN useradd --create-home --shell /bin/bash appuser && \
     chown -R appuser:appuser /app

@@ -130,7 +130,14 @@ async def root():
 
 @app.get("/health")
 async def health():
-    return {"status": "healthy" if tts_engine.is_loaded() else "degraded", "version": settings.VERSION}
+    from services.piper_tts import piper_tts
+    piper_ok = piper_tts.is_available()
+    return {
+        "status": "healthy" if tts_engine.is_loaded() else "degraded",
+        "version": settings.VERSION,
+        "silero_loaded": tts_engine.is_loaded(),
+        "piper_available": piper_ok,
+    }
 
 
 @app.get("/metrics")
