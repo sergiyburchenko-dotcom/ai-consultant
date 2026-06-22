@@ -151,6 +151,7 @@ class PiperTTS:
                 "duration": duration,
                 "text_length": len(text),
                 "processing_time": processing_time,
+                "speaker": "lada",
             }
 
         except ImportError:
