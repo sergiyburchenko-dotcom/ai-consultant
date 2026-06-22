@@ -1,7 +1,7 @@
 """Blender headless script: GLB → VRM conversion with Rigify automatic rigging.
 
-Usage:
-  blender -b -P glb_to_vrm.py -- input.glb output.vrm [--rig]
+    Usage:
+      blender -b -P glb_to_vrm.py -- input.glb output.vrm [--rig] [--crop [--crop-ratio 0.5]]
 
 Pipeline:
   1. Import GLB
@@ -61,6 +61,52 @@ def get_mesh_bounds(obj):
         min(ys), max(ys),
         min(zs), max(zs),
     )
+
+
+def crop_to_head(mesh_obj, keep_ratio=0.5):
+    """Crop mesh to keep only the top portion (head + neck).
+
+    Removes vertices below the cutoff Z threshold (Blender local space).
+    Must be called BEFORE armature creation.
+    """
+    import bpy, bmesh, mathutils
+
+    mesh = mesh_obj.data
+
+    # Get local-space Z bounds (mesh vertices are in object space)
+    local_min_z = min(v.co.z for v in mesh.vertices)
+    local_max_z = max(v.co.z for v in mesh.vertices)
+    height = local_max_z - local_min_z
+    cutoff = local_max_z - height * keep_ratio
+
+    print(f"[CROP] Local Z range: {local_min_z:.3f} .. {local_max_z:.3f} (height={height:.3f})")
+    print(f"[CROP] Cutoff Z: {cutoff:.3f} (keeping top {keep_ratio*100:.0f}%)")
+
+    # Count verts that will survive
+    keep_count = sum(1 for v in mesh.vertices if v.co.z >= cutoff)
+    remove_count = sum(1 for v in mesh.vertices if v.co.z < cutoff)
+    print(f"[CROP] Will keep {keep_count} verts, remove {remove_count} verts")
+
+    bpy.context.view_layer.objects.active = mesh_obj
+    mesh_obj.select_set(True)
+    bpy.ops.object.mode_set(mode="EDIT")
+
+    bm = bmesh.from_edit_mesh(mesh)
+
+    for v in bm.verts:
+        if v.co.z < cutoff:
+            v.select = True
+        else:
+            v.select = False
+
+    bmesh.update_edit_mesh(mesh)
+    bpy.ops.mesh.delete(type="VERT")
+
+    bpy.ops.object.mode_set(mode="OBJECT")
+
+    new_verts = len(mesh_obj.data.vertices)
+    new_faces = len(mesh_obj.data.polygons)
+    print(f"[CROP] After crop: {new_verts} vertices, {new_faces} faces")
 
 
 def create_vrm_armature(mesh_obj):
@@ -391,7 +437,7 @@ def setup_vrm_export(arm_obj, mesh_obj):
     mesh_obj.select_set(True)
 
 
-def glb_to_vrm(glb_path: str, vrm_path: str, enable_rig: bool = True):
+def glb_to_vrm(glb_path: str, vrm_path: str, enable_rig: bool = True, crop_head: bool = False, crop_ratio: float = 0.5):
     """Convert GLB file to VRM format with optional Rigify rigging."""
     import bpy
 
@@ -466,6 +512,12 @@ def glb_to_vrm(glb_path: str, vrm_path: str, enable_rig: bool = True):
             obj.data.materials.append(mat)
             print(f"[VRM] Assigned material to: {obj.name}")
 
+    # CROP TO HEAD (before armature creation)
+    if crop_head:
+        print("[VRM] === Cropping mesh to head ===")
+        crop_to_head(mesh_obj, keep_ratio=crop_ratio)
+        print("[VRM] === Crop complete ===")
+
     # RIGGING
     if enable_rig:
         print("[VRM] === Starting rigging pipeline ===")
@@ -513,16 +565,23 @@ if __name__ == "__main__":
     args = argv[argv.index("--") + 1:] if "--" in argv else []
 
     if len(args) < 2:
-        print("Usage: blender -b -P glb_to_vrm.py -- input.glb output.vrm [--rig]")
+        print("Usage: blender -b -P glb_to_vrm.py -- input.glb output.vrm [--rig] [--crop [--crop-ratio 0.5]]")
         sys.exit(1)
 
     glb_path = args[0]
     vrm_path = args[1]
     enable_rig = "--rig" in args
+    crop_head = "--crop" in args
+    crop_ratio = 0.5
+
+    if "--crop-ratio" in args:
+        idx = args.index("--crop-ratio")
+        if idx + 1 < len(args):
+            crop_ratio = float(args[idx + 1])
 
     if not os.path.exists(glb_path):
         print(f"Error: GLB file not found: {glb_path}")
         sys.exit(1)
 
     setup_vrm_addon()
-    glb_to_vrm(glb_path, vrm_path, enable_rig=enable_rig)
+    glb_to_vrm(glb_path, vrm_path, enable_rig=enable_rig, crop_head=crop_head, crop_ratio=crop_ratio)

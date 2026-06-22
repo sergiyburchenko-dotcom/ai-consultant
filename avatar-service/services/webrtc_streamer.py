@@ -453,12 +453,15 @@ class WebRTCStreamer:
 
         Strategy: pass through aiortc's SDP as-is, only removing/fixing lines that
         Chrome's setRemoteDescription rejects:
-        - a=setup:passive -> a=setup:active (Chrome rejects passive)
+        - a=setup:active -> a=setup:passive (aiortc generates active; Chrome expects passive as DTLS client)
         - a=candidate (Chrome rejects aiortc's candidate format)
         - a=end-of-candidates
         - a=ice-options:trickle
         - Codec lines for non-VP8/non-opus payload types (red, flexfec, etc.)"""
         import re
+
+        # Chrome expects a=setup:passive (browser = DTLS client)
+        answer_sdp = answer_sdp.replace("a=setup:active", "a=setup:passive")
 
         lines = answer_sdp.split("\r\n")
 
@@ -494,9 +497,6 @@ class WebRTCStreamer:
         for line in lines:
             if not line:
                 continue
-            # Fix DTLS setup line — Chrome rejects a=setup:passive
-            if line.startswith("a=setup:"):
-                line = "a=setup:active"
             # Skip candidates and ice-options Chrome rejects
             if line.startswith("a=candidate"):
                 continue
@@ -552,7 +552,7 @@ class WebRTCStreamer:
             "a=ice-ufrag:fake\r\n"
             "a=ice-pwd:fakepassword123456789\r\n"
             "a=fingerprint:sha-256 00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00\r\n"
-            "a=setup:active\r\n"
+            "a=setup:passive\r\n"
         )
 
     async def _cleanup_loop(self) -> None:

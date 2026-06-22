@@ -341,7 +341,7 @@ async def _process_audio_ws(
         for frame_idx, frame in enumerate(chunk["frames"]):
             for session_id, broadcaster in list(_broadcasters.items()):
                 try:
-                    if broadcaster.is_connected and broadcaster.ffmpeg_process:
+                    if broadcaster.is_connected:
                         # Resize frame to match FFmpeg input size
                         target_w = getattr(broadcaster, '_target_width', 256)
                         target_h = getattr(broadcaster, '_target_height', 256)

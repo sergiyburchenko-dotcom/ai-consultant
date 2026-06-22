@@ -11,7 +11,7 @@ interface SettingsState {
   ttsEnabled: boolean;
   avatarEnabled: boolean;
   voiceInputEnabled: boolean;
-  ttsVoice: "uk_ua_001" | "uk_ua_002";
+  ttsVoice: string;
   ttsSpeed: number;
   selectedAvatarId: string;
   streamResponses: boolean;
@@ -22,7 +22,7 @@ interface SettingsState {
   toggleTts: () => void;
   toggleAvatar: () => void;
   toggleVoiceInput: () => void;
-  setTtsVoice: (voice: "uk_ua_001" | "uk_ua_002") => void;
+  setTtsVoice: (voice: string) => void;
   setTtsSpeed: (speed: number) => void;
   setSelectedAvatar: (id: string) => void;
   toggleStreaming: () => void;

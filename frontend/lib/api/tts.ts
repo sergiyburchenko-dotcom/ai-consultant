@@ -4,7 +4,7 @@ import { base64ToBlob } from "@/lib/utils/audio";
 
 export interface TTSOptions {
   text: string;
-  speaker?: "uk_ua_001" | "uk_ua_002";
+  speaker?: string;
   speed?: number;
   format?: "wav" | "mp3" | "opus" | "pcm";
 }

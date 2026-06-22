@@ -30,9 +30,13 @@ export function useAvatarStream(options: UseAvatarStreamOptions = {}) {
 
   const getWsUrl = useCallback(() => {
     if (typeof window === "undefined") return "";
-    const host = window.location.host;
+    let host = window.location.host;
     const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
     const token = process.env.NEXT_PUBLIC_INTERNAL_TOKEN || "";
+    // Next.js rewrites don't proxy WebSocket — go through nginx on port 80
+    if (host.includes(":3000")) {
+      host = host.replace(/:3000/, "");
+    }
     return `${proto}//${host}/avatar/api/v1/animate/ws?token=${token}`;
   }, []);
 

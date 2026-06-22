@@ -88,6 +88,7 @@ services:
       args:
         NEXT_PUBLIC_INTERNAL_TOKEN: ${NEXT_PUBLIC_INTERNAL_TOKEN:-6277942464a91f94b34a88bbd58bb8689cb70b6c26e4dfa6f482dd9825df82af}
         NEXT_PUBLIC_DEFAULT_AVATAR: "vrm:default_head_avatar"
+        NEXT_PUBLIC_MEDIASOUP_URL: "/mediasoup/ws"
     container_name: ai-consultant-frontend
     ports:
       - "3000:3000"
@@ -534,11 +535,14 @@ services:
       - AVATAR_IMAGE_PATH=/app/assets/avatar.jpg
       - DEVICE=cuda
       - CORS_ORIGINS=["http://localhost:3000","http://localhost","http://31.128.183.2"]
+      - MEDIASOUP_URL=http://mediasoup-service:4000
     volumes:
       - avatar-models:/app/models
       - ./avatar-service/assets:/app/assets
     ports:
       - "8001:8001"
+    depends_on:
+      - mediasoup-service
     networks:
       - agent-network
     healthcheck:
@@ -557,6 +561,41 @@ services:
               capabilities: [gpu]
         limits:
           memory: 6G
+
+  # ========================================
+  # mediasoup SFU (WebRTC Video Streaming)
+  # ========================================
+  mediasoup-service:
+    build:
+      context: ./mediasoup-service
+      dockerfile: Dockerfile
+    container_name: ai-consultant-mediasoup
+    environment:
+      - PORT=4000
+      - RTC_MIN_PORT=10000
+      - RTC_MAX_PORT=10100
+      - MEDIASOUP_LISTEN_IP=0.0.0.0
+      - MEDIASOUP_ANNOUNCED_IP=31.128.183.2
+      - STUN_URL=stun:31.128.183.2:3478
+      - TURN_URL=turn:31.128.183.2:3478
+      - TURN_USERNAME=consultant
+      - TURN_CREDENTIAL=consultant123
+    ports:
+      - "4000:4000"
+      - "10000-10100:10000-10100/udp"
+    networks:
+      - agent-network
+    healthcheck:
+      test: ["CMD", "node", "healthcheck.js"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 512M
 
   # ========================================
   # VRM Generator (TripoSR + Blender)

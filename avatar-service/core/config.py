@@ -99,6 +99,10 @@ class Settings(BaseSettings):
     WEBRTC_AUDIO_BITRATE: int = 64000  # 64 kbps
     WEBRTC_SESSION_TIMEOUT: int = 300  # 5 minutes
 
+    # mediasoup SFU
+    MEDIASOUP_URL: str = "http://mediasoup-service:4000"
+    MEDIASOUP_ROOM: str = "avatar-room"
+
     # Internal auth
     INTERNAL_SERVICE_TOKEN: str = ""
 

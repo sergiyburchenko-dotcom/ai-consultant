@@ -13,6 +13,7 @@ import {
 import { useSettingsStore } from "@/lib/store/settings";
 import { useAvatarStream } from "@/hooks/useAvatarStream";
 import { useWebRTC } from "@/hooks/useWebRTC";
+import { useMediasoup } from "@/hooks/useMediasoup";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/Button";
 
@@ -58,6 +59,17 @@ export function AvatarPlayer({
 
   const onFrameRef = useRef<(b64: string) => void>(() => {});
   const onDoneRef = useRef<() => void>(() => {});
+  const restAnimatingRef = useRef(false);
+
+  const webrtc = useWebRTC({
+    avatarId: avatarMode === "2d" ? selectedAvatarId : undefined,
+    enabled: false,
+  });
+
+  const mediasoup = useMediasoup({
+    roomId: "avatar-room",
+    enabled: avatarEnabled && avatarMode === "2d",
+  });
 
   const wsStream = useAvatarStream({
     onFrame: (jpegBase64) => {
@@ -69,15 +81,40 @@ export function AvatarPlayer({
     onError: (err) => {
       console.warn("[AvatarPlayer] WS error:", err);
     },
-  });
-
-  const webrtc = useWebRTC({
-    avatarId: avatarMode === "2d" ? selectedAvatarId : undefined,
     enabled: avatarEnabled && avatarMode === "2d",
   });
 
   const wsActive = wsStream.connected;
   const webrtcActive = webrtc.state === "connected";
+  const mediasoupActive = mediasoup.state === "connected";
+
+  const broadcasterConnectedRef = useRef(false);
+
+  useEffect(() => {
+    if (!mediasoupActive || broadcasterConnectedRef.current) return;
+    broadcasterConnectedRef.current = true;
+    console.log("[Mediasoup] Connecting broadcaster...");
+    fetch("/avatar/api/v1/mediasoup/connect", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Internal-Token": process.env.NEXT_PUBLIC_INTERNAL_TOKEN || "",
+      },
+      body: JSON.stringify({
+        session_id: `session-${Date.now()}`,
+        room_id: "avatar-room",
+        width: 256,
+        height: 256,
+        fps: 25,
+      }),
+    })
+      .then((r) => r.json())
+      .then((data) => console.log("[Mediasoup] Broadcaster connected:", data))
+      .catch((err) => {
+        console.error("[Mediasoup] Broadcaster connect failed:", err);
+        broadcasterConnectedRef.current = false;
+      });
+  }, [mediasoupActive]);
 
   onFrameRef.current = (b64: string) => {
     frameQueueRef.current.push(b64);
@@ -169,29 +206,30 @@ export function AvatarPlayer({
   useEffect(() => {
     if (avatarMode !== "2d") return;
     if (audioBlob && isSpeaking) {
-      if (webrtcActive && webrtc.sessionId) {
-        // WebRTC path: send audio via REST to animate, frames push to VP8 track
-        setLoading(true);
-        frameQueueRef.current = [];
-        audioBlob.arrayBuffer().then((buf) => {
-          webrtc.sendAudio(buf).then(() => {
-            setLoading(false);
-          });
-        });
-      } else if (wsActive) {
+      if (wsActive) {
+        // WS path: audio → server → frames → mediasoup (if active) or WS frames
         setLoading(true);
         frameQueueRef.current = [];
         wsStream.animate(audioBlob).then((ok) => {
           if (!ok) {
             setLoading(false);
-            animateRest(audioBlob);
+            if (!restAnimatingRef.current) {
+              restAnimatingRef.current = true;
+              animateRest(audioBlob).finally(() => {
+                restAnimatingRef.current = false;
+              });
+            }
           }
         });
-      } else {
-        animateRest(audioBlob);
+      } else if (!restAnimatingRef.current) {
+        // Fallback: REST animation (2D only)
+        restAnimatingRef.current = true;
+        animateRest(audioBlob).finally(() => {
+          restAnimatingRef.current = false;
+        });
       }
     }
-  }, [audioBlob, isSpeaking, wsActive, webrtcActive, avatarMode, animateRest, webrtc]);
+  }, [audioBlob, isSpeaking, wsActive, avatarMode, animateRest]);
 
   useEffect(() => {
     if (frames.length <= 1) return;
@@ -354,7 +392,17 @@ export function AvatarPlayer({
         </div>
       )}
 
-      {webrtcActive && (
+      {mediasoupActive && (
+        <video
+          ref={mediasoup.bindVideoElement}
+          autoPlay
+          playsInline
+          muted
+          className="absolute inset-0 h-full w-full object-contain"
+        />
+      )}
+
+      {webrtcActive && !mediasoupActive && (
         <video
           ref={webrtc.bindVideoElement}
           autoPlay
@@ -367,7 +415,7 @@ export function AvatarPlayer({
         />
       )}
 
-      {wsActive && !webrtcActive && (
+      {wsActive && !webrtcActive && !mediasoupActive && (
         <canvas
           ref={canvasRef}
           className={cn(
@@ -378,7 +426,12 @@ export function AvatarPlayer({
       )}
 
       <div className="absolute left-3 top-3 flex items-center gap-2 rounded-full bg-black/50 px-3 py-1 text-xs text-white">
-        {webrtcActive ? (
+        {mediasoupActive ? (
+          <>
+            <Radio className="h-3 w-3 text-purple-400" />
+            <span>mediasoup</span>
+          </>
+        ) : webrtcActive ? (
           <>
             <Radio className="h-3 w-3 text-blue-400" />
             <span>WebRTC</span>

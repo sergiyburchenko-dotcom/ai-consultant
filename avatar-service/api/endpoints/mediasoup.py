@@ -51,14 +51,19 @@ async def connect_mediasoup(req: MediasoupConnectRequest):
     session_id = req.session_id or str(uuid.uuid4())
 
     if session_id in _broadcasters:
-        raise HTTPException(status_code=400, detail="Session already connected")
+        # Auto-disconnect stale session
+        try:
+            old = _broadcasters.pop(session_id)
+            asyncio.create_task(old.disconnect())
+            logger.info(f"[Mediasoup] Auto-disconnected stale session: {session_id}")
+        except Exception:
+            pass
 
     try:
         broadcaster = MediasoupBroadcaster(session_id, req.room_id)
         info = await broadcaster.connect()
 
-        # Start FFmpeg process
-        broadcaster.start_ffmpeg(req.width, req.height, req.fps)
+        # Don't start FFmpeg here — it will auto-start on first frame push
         broadcaster._target_width = req.width
         broadcaster._target_height = req.height
 

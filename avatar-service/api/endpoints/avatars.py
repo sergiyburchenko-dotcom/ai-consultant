@@ -157,13 +157,13 @@ async def get_vrm_file(
     vrm_id: str,
     manager: VRMManager = Depends(get_vrm_manager),
 ):
-    """Download VRM file."""
+    """Download VRM/GLB file."""
     try:
         path = manager.get_vrm_path(vrm_id)
         return FileResponse(
             path,
             media_type="model/gltf-binary",
-            filename=f"{vrm_id}.vrm",
+            filename=path.name,
         )
     except AvatarNotFoundError as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))

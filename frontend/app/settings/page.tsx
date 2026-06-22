@@ -76,18 +76,26 @@ export default function SettingsPage() {
               />
               <div>
                 <label className="mb-1 block text-sm font-medium">{t("settings.ttsVoice")}</label>
-                <div className="flex gap-2">
-                  {(["uk_ua_001", "uk_ua_002"] as const).map((voice) => (
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                  {[
+                    { id: "uk_ua_001", label: "Оксана", sub: "Українська \u2764" },
+                    { id: "uk_ua_002", label: "Богдан", sub: "Українська" },
+                    { id: "ru_ru_001", label: "Алёна", sub: "Русский \u2764" },
+                    { id: "ru_ru_002", label: "Дмитрий", sub: "Русский" },
+                    { id: "en_en_001", label: "Emma", sub: "English \u2764" },
+                    { id: "en_en_002", label: "John", sub: "English" },
+                  ].map((v) => (
                     <button
-                      key={voice}
-                      onClick={() => settings.setTtsVoice(voice)}
-                      className={`rounded-lg border px-4 py-2 text-sm ${
-                        settings.ttsVoice === voice
+                      key={v.id}
+                      onClick={() => settings.setTtsVoice(v.id)}
+                      className={`rounded-lg border px-3 py-2 text-left text-sm ${
+                        settings.ttsVoice === v.id
                           ? "border-primary-500 bg-primary-50 text-primary-700 dark:bg-primary-900/30"
                           : "border-gray-200 dark:border-gray-700"
                       }`}
                     >
-                      {voice === "uk_ua_001" ? t("settings.ttsVoiceFemale") : t("settings.ttsVoiceMale")}
+                      <div className="font-medium">{v.label}</div>
+                      <div className="text-xs text-gray-500">{v.sub}</div>
                     </button>
                   ))}
                 </div>
