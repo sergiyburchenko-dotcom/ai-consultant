@@ -72,7 +72,7 @@ export function useAvatarAudio(): UseAvatarAudioReturn {
 
     try {
       const mod = await importHeadAudio();
-      const HeadAudioNode = mod.HeadAudioNode;
+      const HeadAudioNode = mod.HeadAudio || mod.HeadAudioNode;
       await ctx.audioWorklet.addModule(WORKLET_URL);
 
       const headaudio = new HeadAudioNode(ctx, {
