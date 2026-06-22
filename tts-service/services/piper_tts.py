@@ -162,8 +162,12 @@ class PiperTTS:
             return None
 
     def is_available(self) -> bool:
-        """Check if Piper TTS is loaded and ready."""
-        return self._loaded
+        """Check if Piper TTS models are present (even if not yet loaded)."""
+        if self._loaded:
+            return True
+        # Check if model files exist on disk
+        model_path = PIPER_MODELS_DIR / self.VOICES["lada"]["model"]
+        return model_path.exists()
 
 
 # Singleton
