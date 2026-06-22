@@ -83,9 +83,7 @@ export function useAvatarAudio(): UseAvatarAudioReturn {
         },
       });
 
-      const resp = await fetch(MODEL_URL);
-      const buffer = await resp.arrayBuffer();
-      await headaudio.loadModel(buffer);
+      await headaudio.loadModel(MODEL_URL);
 
       headaudio.onvalue = (key: string, value: number) => {
         const visemeMap: Record<string, string> = {
