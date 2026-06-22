@@ -49,6 +49,8 @@ async def health():
     speakers = tts_engine.list_speakers()
     cache_stats = audio_cache.stats()
 
+    from services.piper_tts import piper_tts
+
     return {
         "status": "healthy" if tts_engine.is_loaded() else "model_not_loaded",
         "version": settings.VERSION,
@@ -57,6 +59,7 @@ async def health():
         "device": settings.TTS_DEVICE,
         "cuda_available": cuda_available,
         "speakers_count": len(speakers),
+        "piper_available": piper_tts.is_available(),
         "cache_enabled": settings.CACHE_ENABLED,
         "cache": cache_stats,
         "environment": settings.ENVIRONMENT,
