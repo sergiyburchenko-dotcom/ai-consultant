@@ -118,12 +118,12 @@ app.add_middleware(
 # GZip
 app.add_middleware(GZipMiddleware, minimum_size=1000)
 
-# Trusted host
-if settings.ENVIRONMENT == "production":
-    app.add_middleware(
-        TrustedHostMiddleware,
-        allowed_hosts=settings.ALLOWED_HOSTS,
-    )
+# Trusted host — disabled; nginx handles host validation
+# if settings.ENVIRONMENT == "production":
+#     app.add_middleware(
+#         TrustedHostMiddleware,
+#         allowed_hosts=settings.ALLOWED_HOSTS,
+#     )
 
 # Custom request logging
 app.add_middleware(RequestLoggingMiddleware)

@@ -92,7 +92,7 @@ export function useChat() {
     const base = getWsBase();
     if (!base) return;
 
-    const ws = new WebSocket(`${base}/api/v1/chat/ws`);
+    const ws = new WebSocket(`${base}/api/v1/chat/chat/ws`);
 
     ws.onopen = () => {
       setConnected(true);
