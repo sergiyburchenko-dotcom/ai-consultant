@@ -109,6 +109,7 @@ async def synthesize_json(request: SynthesisRequest):
 
         if cached:
             logger.info("tts_cache_hit", text_length=len(request.text))
+            fmt = request.format or request.output_format or "wav"
             return SynthesisResult(
                 audio_base64=base64.b64encode(cached).decode("utf-8"),
                 duration=len(cached) / 32000,  # approximate
@@ -116,7 +117,7 @@ async def synthesize_json(request: SynthesisRequest):
                 text_length=len(request.text),
                 processing_time=0.0,
                 speaker=request.speaker or settings.DEFAULT_SPEAKER,
-                format=request.format,
+                format=fmt,
                 model_version=settings.TTS_MODEL_VERSION,
             )
 
