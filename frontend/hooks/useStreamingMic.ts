@@ -23,8 +23,8 @@ interface UseStreamingMicOptions {
 export function useStreamingMic(options: UseStreamingMicOptions = {}) {
   const {
     sampleRate = 16000,
-    silenceThreshold = 0.01,
-    silenceDuration = 2000,
+    silenceThreshold = 0.008,
+    silenceDuration = 1500,
     onSpeechSegment,
     onAudioLevel,
     onError,
@@ -62,7 +62,8 @@ export function useStreamingMic(options: UseStreamingMicOptions = {}) {
   }, []);
 
   const sendTranscribe = useCallback(() => {
-    if (wsRef.current?.readyState === WebSocket.OPEN && hasSpeechRef.current) {
+    if (wsRef.current?.readyState === WebSocket.OPEN) {
+      console.log("[StreamingMic] Sending transcribe request");
       wsRef.current.send(JSON.stringify({ type: "transcribe" }));
       hasSpeechRef.current = false;
     }
@@ -285,9 +286,9 @@ export function useStreamingMic(options: UseStreamingMicOptions = {}) {
           }
         } else if (hasSpeechRef.current && now - lastSoundTime > silenceDuration) {
           // Speech ended → request transcription
-          console.log("[StreamingMic] Silence detected, requesting transcription");
+          console.log("[StreamingMic] Silence detected after", now - lastSoundTime, "ms, sending transcribe");
           sendTranscribe();
-          hasSpeechRef.current = false;
+          lastSoundTime = now;
           silenceTimerRef.current = null;
         }
 
@@ -297,7 +298,17 @@ export function useStreamingMic(options: UseStreamingMicOptions = {}) {
 
       // Duration timer
       timerRef.current = setInterval(() => {
-        setDuration(Math.floor((Date.now() - startTimeRef.current) / 1000));
+        const elapsed = Math.floor((Date.now() - startTimeRef.current) / 1000);
+        setDuration(elapsed);
+
+        // Auto-send if no speech for 5 seconds
+        if (hasSpeechRef.current) {
+          const timeSinceLastSound = Date.now() - lastSoundTime;
+          if (timeSinceLastSound > 5000) {
+            console.log("[StreamingMic] Auto-send timeout, last sound", timeSinceLastSound, "ms ago");
+            sendTranscribe();
+          }
+        }
       }, 200);
     } catch (e) {
       const err = e as Error;
