@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { Settings, MessageSquare, Plus, Menu } from "lucide-react";
+import { Settings, MessageSquare, Plus, Menu, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { useChatStore } from "@/lib/store/chat";
 import { Button } from "@/components/ui/Button";
 import { cn, formatTime } from "@/lib/utils";
+import toast from "react-hot-toast";
 
 export function Header() {
   const sessions = useChatStore((s) => Object.values(s.sessions));
@@ -13,7 +14,13 @@ export function Header() {
   const setCurrentSession = useChatStore((s) => s.setCurrentSession);
   const createSession = useChatStore((s) => s.createSession);
   const deleteSession = useChatStore((s) => s.deleteSession);
+  const clearHistory = useChatStore((s) => s.clearHistory);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+
+  const hasMessages = useChatStore((s) => {
+    const session = s.currentSessionId ? s.sessions[s.currentSessionId] : null;
+    return (session?.messages?.length ?? 0) > 0;
+  });
 
   return (
     <>
@@ -28,6 +35,22 @@ export function Header() {
           </Link>
         </div>
         <div className="flex items-center gap-1">
+          {hasMessages && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                if (currentSessionId) {
+                  clearHistory(currentSessionId);
+                  toast.success("Чат очищено");
+                }
+              }}
+              className="gap-1 text-gray-500 hover:text-red-600 dark:text-gray-400 dark:hover:text-red-400"
+            >
+              <Trash2 className="h-4 w-4" />
+              <span className="hidden sm:inline">Очистити</span>
+            </Button>
+          )}
           <Link href="/chat">
             <Button variant="ghost" size="sm" className="gap-1">
               <MessageSquare className="h-4 w-4" />
@@ -59,6 +82,7 @@ export function Header() {
         <SessionList
           sessions={sessions}
           currentSessionId={currentSessionId}
+          hasMessages={hasMessages}
           onSelect={(id) => {
             setCurrentSession(id);
             setSidebarOpen(false);
@@ -68,6 +92,12 @@ export function Header() {
             setSidebarOpen(false);
           }}
           onDelete={deleteSession}
+          onClear={() => {
+            if (currentSessionId) {
+              clearHistory(currentSessionId);
+              toast.success("Чат очищено");
+            }
+          }}
         />
       </aside>
     </>
@@ -77,23 +107,40 @@ export function Header() {
 function SessionList({
   sessions,
   currentSessionId,
+  hasMessages,
   onSelect,
   onCreate,
   onDelete,
+  onClear,
 }: {
   sessions: { id: string; last_activity: number; messages: { content: string }[] }[];
   currentSessionId: string | null;
+  hasMessages: boolean;
   onSelect: (id: string) => void;
   onCreate: () => void;
   onDelete: (id: string) => void;
+  onClear: () => void;
 }) {
   return (
     <div className="flex h-full flex-col">
       <div className="border-b border-gray-200 p-3 dark:border-gray-700">
-        <Button onClick={onCreate} fullWidth className="gap-2">
-          <Plus className="h-4 w-4" />
-          Новий чат
-        </Button>
+        <div className="flex gap-2">
+          <Button onClick={onCreate} fullWidth className="gap-2">
+            <Plus className="h-4 w-4" />
+            Новий чат
+          </Button>
+          {hasMessages && (
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={onClear}
+              className="shrink-0 text-gray-500 hover:text-red-600 dark:text-gray-400 dark:hover:text-red-400"
+              title="Очистити чат"
+            >
+              <Trash2 className="h-4 w-4" />
+            </Button>
+          )}
+        </div>
       </div>
       <div className="flex-1 overflow-y-auto p-2">
         {sessions.length === 0 ? (
