@@ -35,22 +35,21 @@ export function Header() {
           </Link>
         </div>
         <div className="flex items-center gap-1">
-          {hasMessages && (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                if (currentSessionId) {
-                  clearHistory(currentSessionId);
-                  toast.success("Чат очищено");
-                }
-              }}
-              className="gap-1 text-gray-500 hover:text-red-600 dark:text-gray-400 dark:hover:text-red-400"
-            >
-              <Trash2 className="h-4 w-4" />
-              <span className="hidden sm:inline">Очистити</span>
-            </Button>
-          )}
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              if (currentSessionId) {
+                clearHistory(currentSessionId);
+                toast.success("Чат очищено");
+              }
+            }}
+            disabled={!hasMessages}
+            className="gap-1 text-gray-500 hover:text-red-600 dark:text-gray-400 dark:hover:text-red-400 disabled:opacity-30"
+          >
+            <Trash2 className="h-4 w-4" />
+            <span className="hidden sm:inline">Очистити</span>
+          </Button>
           <Link href="/chat">
             <Button variant="ghost" size="sm" className="gap-1">
               <MessageSquare className="h-4 w-4" />
