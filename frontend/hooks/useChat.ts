@@ -14,6 +14,7 @@ export function useChat() {
     addMessage,
     updateMessage,
     appendToMessage,
+    clearHistory,
     setStreaming,
   } = useChatStore();
 
@@ -204,9 +205,17 @@ export function useChat() {
     setStreaming(false);
   }, [setStreaming]);
 
+  const clearChat = useCallback(() => {
+    const sessionId = useChatStore.getState().currentSessionId;
+    if (sessionId) {
+      clearHistory(sessionId);
+    }
+  }, [clearHistory]);
+
   return {
     sendMessage,
     stop,
+    clearChat,
     connected,
     isStreaming,
     error,
