@@ -383,42 +383,53 @@ def add_arkit_blendshapes(mesh_obj):
 def setup_vrm_humanoid(arm_obj):
     """Configure VRM humanoid bone mapping on the armature.
 
-    VRM 0.x requires specific bone name mapping. We set it programmatically
-    using the VRM addon's custom property system.
+    Uses the VRM addon's registered property API via bpy.types.
     """
     import bpy
 
-    # VRM humanoid bone mapping (Blender bone name → VRM humanoid bone)
+    arm_data = arm_obj.data
+
+    # Access VRM addon extension via registered property
+    ext = arm_data.vrm_addon_extension
+    humanoid = ext.vrm0.humanoid
+
+    # Map VRM humanoid bone name -> Blender bone name
     bone_mapping = {
-        "Hips": "hips",
-        "Spine": "spine",
-        "Chest": "chest",
-        "Neck": "neck",
-        "Head": "head",
-        "LeftEye": "leftEye",
-        "RightEye": "rightEye",
-        "Jaw": "jaw",
-        "LeftShoulder": "leftShoulder",
-        "LeftUpperArm": "leftUpperArm",
-        "LeftLowerArm": "leftLowerArm",
-        "LeftHand": "leftHand",
-        "RightShoulder": "rightShoulder",
-        "RightUpperArm": "rightUpperArm",
-        "RightLowerArm": "rightLowerArm",
-        "RightHand": "rightHand",
-        "LeftUpperLeg": "leftUpperLeg",
-        "LeftLowerLeg": "leftLowerLeg",
-        "LeftFoot": "leftFoot",
-        "RightUpperLeg": "rightUpperLeg",
-        "RightLowerLeg": "rightLowerLeg",
-        "RightFoot": "rightFoot",
+        "hips": "Hips",
+        "spine": "Spine",
+        "chest": "Chest",
+        "neck": "Neck",
+        "head": "Head",
+        "leftEye": "LeftEye",
+        "rightEye": "RightEye",
+        "jaw": "Jaw",
+        "leftShoulder": "LeftShoulder",
+        "leftUpperArm": "LeftUpperArm",
+        "leftLowerArm": "LeftLowerArm",
+        "leftHand": "LeftHand",
+        "rightShoulder": "RightShoulder",
+        "rightUpperArm": "RightUpperArm",
+        "rightLowerArm": "RightLowerArm",
+        "rightHand": "RightHand",
+        "leftUpperLeg": "LeftUpperLeg",
+        "leftLowerLeg": "LeftLowerLeg",
+        "leftFoot": "LeftFoot",
+        "rightUpperLeg": "RightUpperLeg",
+        "rightLowerLeg": "RightLowerLeg",
+        "rightFoot": "RightFoot",
     }
 
-    # Store mapping as custom property on the armature
-    # The VRM addon reads this during export
-    arm_obj["humanoid_bone_names"] = bone_mapping
+    # Clear existing humanoid bones
+    humanoid.human_bones.clear()
 
-    print(f"[VRM] Set humanoid bone mapping for {len(bone_mapping)} bones")
+    # Add each humanoid bone with its Blender bone assignment
+    for vrm_bone_name, blender_bone_name in bone_mapping.items():
+        hb = humanoid.human_bones.add()
+        hb.bone = vrm_bone_name
+        hb.node.bone_name = blender_bone_name
+
+    assigned = sum(1 for hb in humanoid.human_bones if hb.node.bone_name)
+    print(f"[VRM] Assigned {assigned}/{len(bone_mapping)} humanoid bones via VRM addon API")
 
 
 def setup_vrm_export(arm_obj, mesh_obj):
@@ -476,7 +487,11 @@ def glb_to_vrm(glb_path: str, vrm_path: str, enable_rig: bool = True, crop_head:
     current_faces = len(mesh_data.polygons)
     print(f"[VRM] Mesh has {len(mesh_data.vertices)} vertices, {current_faces} faces")
 
-    if current_faces > decimate_target_faces:
+    # Remove shape keys if present (Blender can't apply modifiers with shape keys)
+    if mesh_data.shape_keys:
+        n_keys = len(mesh_data.shape_keys.key_blocks)
+        print(f"[VRM] Mesh has {n_keys} shape keys — skipping decimation (already {current_faces} faces)")
+    elif current_faces > decimate_target_faces:
         ratio = decimate_target_faces / current_faces
         print(f"[VRM] Decimating mesh to ~{decimate_target_faces} faces (ratio={ratio:.3f})")
         decimate_mod = mesh_obj.modifiers.new(name="Decimate", type="DECIMATE")

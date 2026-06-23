@@ -46,7 +46,7 @@ jobs: dict[str, dict] = {}
 async def _unload_ollama():
     """Unload Ollama model to free GPU memory for TripoSR."""
     try:
-        async with httpx.AsyncClient(timeout=10) as client:
+        async with httpx.AsyncClient(timeout=5) as client:
             resp = await client.get(f"{OLLAMA_URL}/api/ps")
             if resp.status_code == 200:
                 data = resp.json()
@@ -58,18 +58,22 @@ async def _unload_ollama():
                             await client.post(f"{OLLAMA_URL}/api/generate", json={"model": name, "keep_alive": 0})
                             print(f"[VRM] Unloaded Ollama model: {name}")
                     await asyncio.sleep(3)
+                else:
+                    print("[VRM] No Ollama models loaded, skipping unload")
+            else:
+                print(f"[VRM] Ollama not responding (status {resp.status_code}), skipping unload")
     except Exception as e:
-        print(f"[VRM] Warning: could not unload Ollama: {e}")
+        print(f"[VRM] Ollama already stopped or unreachable, skipping: {e}")
 
 
 async def _reload_ollama():
     """Reload Ollama model after generation."""
     try:
-        async with httpx.AsyncClient(timeout=30) as client:
+        async with httpx.AsyncClient(timeout=10) as client:
             await client.post(f"{OLLAMA_URL}/api/generate", json={"model": "consultant-uk", "keep_alive": -1})
             print("[VRM] Reloaded Ollama model")
     except Exception as e:
-        print(f"[VRM] Warning: could not reload Ollama: {e}")
+        print(f"[VRM] Ollama not available for reload, skipping: {e}")
 
 
 @app.get("/health")
@@ -83,7 +87,7 @@ async def generate_vrm(
     name: str = Form(...),
     description: str = Form(""),
     mc_resolution: int = Form(256),
-    bake_texture: bool = Form(True),
+    bake_texture: bool = Form(False),
     texture_resolution: int = Form(512),
     enable_rig: bool = Form(True),
 ):
@@ -138,6 +142,12 @@ async def generate_vrm(
 
         if not glb_path or not glb_path.exists():
             raise Exception("TripoSR failed to generate GLB")
+
+        # Fix GLB: trimesh 4.0.5 truncates JSON to 1000 bytes
+        # Re-export via trimesh to produce valid GLB
+        jobs[job_id]["progress"] = 55
+        jobs[job_id]["step"] = "fixing_glb"
+        glb_path = await _fix_glb(glb_path)
 
         jobs[job_id]["progress"] = 60
         jobs[job_id]["step"] = "blender"
@@ -242,6 +252,47 @@ async def _run_triposr(
         return f
 
     raise Exception("No GLB file found in output")
+
+
+async def _fix_glb(glb_path: Path) -> Path:
+    """Fix GLB file: trimesh 4.0.5 truncates JSON to 1000 bytes.
+    
+    Load the broken GLB via trimesh (which can still parse it) 
+    and re-export as a valid GLB.
+    """
+    fixed_path = glb_path.parent / "mesh_fixed.glb"
+    
+    cmd = [
+        "python3", "-c",
+        f"""
+import trimesh
+mesh = trimesh.load('{glb_path}', force='mesh')
+print(f"Loaded mesh: {{len(mesh.vertices)}} vertices, {{len(mesh.faces)}} faces")
+mesh.export('{fixed_path}', file_type='glb')
+print(f"Exported fixed GLB to {fixed_path}")
+"""
+    ]
+    
+    proc = await asyncio.create_subprocess_exec(
+        *cmd,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE,
+    )
+    stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=60)
+    
+    stdout_text = stdout.decode() if stdout else ""
+    stderr_text = stderr.decode() if stderr else ""
+    print(f"[VRM] Fix GLB stdout: {stdout_text}")
+    if stderr_text:
+        print(f"[VRM] Fix GLB stderr: {stderr_text}")
+    
+    if proc.returncode != 0:
+        print(f"[VRM] Fix GLB failed, using original: {stderr_text}")
+        return glb_path
+    
+    if fixed_path.exists():
+        return fixed_path
+    return glb_path
 
 
 async def _run_blender_glb_to_vrm(glb_path: Path, vrm_path: Path, enable_rig: bool = True):
