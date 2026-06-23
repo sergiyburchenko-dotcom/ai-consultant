@@ -39,7 +39,7 @@ export const useSettingsStore = create<SettingsState>()(
       voiceInputEnabled: true,
       ttsVoice: "uk_ua_001",
       ttsSpeed: 1.0,
-      selectedAvatarId: process.env.NEXT_PUBLIC_DEFAULT_AVATAR || "vrm:robert",
+      selectedAvatarId: process.env.NEXT_PUBLIC_DEFAULT_AVATAR || "vrm:mpfb",
       streamResponses: true,
       showTimestamps: true,
 
