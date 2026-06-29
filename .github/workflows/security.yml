@@ -27,11 +27,11 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - name: Run Gitleaks
-        uses: gitleaks/gitleaks-action@v2
+        uses: gitleaks/gitleaks-action@v3
         # continue-on-error: Gitleaks v2 tries to post PR comments,
         # but Dependabot's GITHUB_TOKEN is read-only. The scan itself works
         # but commenting may fail. The error is non-critical.
@@ -53,8 +53,8 @@ jobs:
       run:
         working-directory: ${{ matrix.service }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.11"
           cache: "pip"
@@ -66,7 +66,7 @@ jobs:
         run: pip-audit -r requirements.txt --format=json --output=../${{ matrix.service }}-audit.json || true
       - name: Upload audit report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: pip-audit-${{ matrix.service }}
           path: ${{ matrix.service }}-audit.json
@@ -81,19 +81,19 @@ jobs:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # Only set up Node + cache if package-lock.json exists
       # (setup-node fails if cache-dependency-path points to non-existent file)
       - name: Setup Node with cache
         if: hashFiles('frontend/package-lock.json') != ''
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
           node-version: "20"
           cache: "npm"
           cache-dependency-path: frontend/package-lock.json
       - name: Setup Node without cache
         if: hashFiles('frontend/package-lock.json') == ''
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
           node-version: "20"
       - run: |
@@ -113,8 +113,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.11"
       - name: Install Bandit
@@ -139,13 +139,13 @@ jobs:
         # continue-on-error: Dependabot GITHUB_TOKEN is read-only,
         # so SARIF upload to Security tab may fail. Don't block the run.
         continue-on-error: true
-        uses: github/codeql-action/upload-sarif@v3
+        uses: github/codeql-action/upload-sarif@v4
         with:
           sarif_file: bandit-results.sarif
           category: bandit
       - name: Upload Bandit JSON report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: bandit-report
           path: bandit-report.json
@@ -161,9 +161,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Run Hadolint
-        uses: hadolint/hadolint-action@v3.1.0
+        uses: hadolint/hadolint-action@v3.3.0
         with:
           dockerfile: |
             backend/Dockerfile
@@ -199,11 +199,11 @@ jobs:
     # Only run on main (after images are built) and on schedule (weekly audit)
     if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'schedule'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Build tts-service for scanning (smallest CPU-only image)
         run: docker build -t tts-scan:test ./tts-service
       - name: Run Trivy vulnerability scanner
-        uses: aquasecurity/trivy-action@0.24.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: tts-scan:test
           format: 'sarif'
@@ -213,7 +213,7 @@ jobs:
           exit-code: '0'
       - name: Upload Trivy scan results to GitHub Security tab
         if: always()
-        uses: github/codeql-action/upload-sarif@v3
+        uses: github/codeql-action/upload-sarif@v4
         with:
           sarif_file: 'trivy-results.sarif'
           category: trivy
@@ -234,9 +234,9 @@ jobs:
         language: [python, javascript-typescript]
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - name: Initialize CodeQL
-        uses: github/codeql-action/init@v3
+        uses: github/codeql-action/init@v4
         with:
           languages: ${{ matrix.language }}
           # Exclude generated / vendor code
@@ -251,6 +251,6 @@ jobs:
         # due to read-only GITHUB_TOKEN (can't write to Security tab).
         # The analysis still runs, only the SARIF upload may fail.
         continue-on-error: true
-        uses: github/codeql-action/analyze@v3
+        uses: github/codeql-action/analyze@v4
         with:
           category: "/language:${{ matrix.language }}"
