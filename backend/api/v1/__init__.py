@@ -9,16 +9,16 @@ api_router = APIRouter()
 api_router.include_router(health.router)
 
 # Auth
-api_router.include_router(auth.router, prefix="/auth")
+api_router.include_router(auth.router)
 
 # Chat (WebSocket + REST)
-api_router.include_router(chat.router, prefix="/chat")
+api_router.include_router(chat.router)
 
 # RAG (knowledge base search)
-api_router.include_router(rag.router, prefix="")
+api_router.include_router(rag.router)
 
 # University data
-api_router.include_router(university.router, prefix="/universities")
+api_router.include_router(university.router)
 
 # Tickets
-api_router.include_router(tickets.router, prefix="/tickets")
+api_router.include_router(tickets.router)
