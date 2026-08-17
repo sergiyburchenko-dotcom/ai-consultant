@@ -141,6 +141,8 @@ app.add_middleware(RequestLoggingMiddleware)
 @app.exception_handler(AppException)
 async def app_exception_handler(request: Request, exc: AppException) -> JSONResponse:
     """Handle application exceptions."""
+    if request.scope.get("type") == "websocket":
+        raise exc
     logger.warning(
         "app_exception",
         error_code=exc.error_code,
@@ -160,6 +162,8 @@ async def app_exception_handler(request: Request, exc: AppException) -> JSONResp
 @app.exception_handler(FastAPIHTTPException)
 async def http_exception_handler(request: Request, exc: FastAPIHTTPException) -> JSONResponse:
     """Handle HTTP exceptions."""
+    if request.scope.get("type") == "websocket":
+        raise exc
     return JSONResponse(
         status_code=exc.status_code,
         content={
@@ -176,6 +180,8 @@ async def validation_exception_handler(
     exc: RequestValidationError,
 ) -> JSONResponse:
     """Handle validation errors."""
+    if request.scope.get("type") == "websocket":
+        raise exc
     return JSONResponse(
         status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
         content={
@@ -188,7 +194,10 @@ async def validation_exception_handler(
 
 @app.exception_handler(Exception)
 async def general_exception_handler(request: Request, exc: Exception) -> JSONResponse:
-    """Handle unhandled exceptions."""
+    """Handle unhandled exceptions (HTTP only)."""
+    # Don't intercept WebSocket exceptions — let FastAPI handle them natively
+    if request.scope.get("type") == "websocket":
+        raise exc
     logger.exception("unhandled_exception", error=str(exc), path=request.url.path)
     return JSONResponse(
         status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
