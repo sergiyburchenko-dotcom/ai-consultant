@@ -115,8 +115,14 @@ app.add_middleware(
     expose_headers=["X-Request-ID"],
 )
 
-# GZip
-app.add_middleware(GZipMiddleware, minimum_size=1000)
+# GZip — skip WebSocket (GZipMiddleware breaks WS protocol)
+class SafeGZipMiddleware(GZipMiddleware):
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "websocket":
+            return await self.app(scope, receive, send)
+        return await super().__call__(scope, receive, send)
+
+app.add_middleware(SafeGZipMiddleware, minimum_size=1000)
 
 # Trusted host — disabled; nginx handles host validation
 # if settings.ENVIRONMENT == "production":
