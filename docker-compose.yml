@@ -446,7 +446,7 @@ services:
       - LLM_CONTEXT_LENGTH=${LLM_CONTEXT_LENGTH:-8192}
       - LLM_TEMPERATURE=${LLM_TEMPERATURE:-0.7}
       - LLM_MAX_TOKENS=${LLM_MAX_TOKENS:-2048}
-      - LLM_GPU_LAYERS=${LLM_GPU_LAYERS:-28}
+      - LLM_GPU_LAYERS=${LLM_GPU_LAYERS:-33}
       - CORS_ORIGINS=["http://localhost:3000","http://localhost","http://31.128.183.2"]
     volumes:
       - ollama-data:/home/appuser/.ollama
@@ -487,12 +487,11 @@ services:
     container_name: ai-consultant-stt
     env_file: .env
     environment:
-      - WHISPER_MODEL=${WHISPER_MODEL:-small}
-      - WHISPER_DEVICE=cuda
+      - WHISPER_MODEL=${WHISPER_MODEL:-large-v3}
+      - WHISPER_DEVICE=cpu
       - WHISPER_COMPUTE_TYPE=int8
       - LANGUAGE=uk
       - CORS_ORIGINS=["http://localhost:3000","http://localhost","http://31.128.183.2"]
-      - LD_LIBRARY_PATH=/usr/local/cuda/lib64:/usr/local/nvidia/lib:/usr/local/nvidia/lib64
     volumes:
       - whisper-data:/app/models
     ports:
@@ -509,12 +508,7 @@ services:
     deploy:
       resources:
         limits:
-          memory: 6G
-        reservations:
-          devices:
-            - driver: nvidia
-              count: 1
-              capabilities: [gpu]
+          memory: 4G
 
   # ========================================
   # TTS Service (Silero)
