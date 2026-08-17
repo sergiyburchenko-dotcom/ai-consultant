@@ -132,8 +132,8 @@ class WhisperTranscriber:
 
         try:
             # Use defaults from settings
-            beam_size = beam_size or settings.WHISPER_BEAM_SIZE
-            best_of = best_of or settings.WHISPER_BEST_OF
+            beam_size = beam_size if beam_size is not None else settings.WHISPER_BEAM_SIZE
+            best_of = best_of if best_of is not None else settings.WHISPER_BEST_OF
             temperature = temperature if temperature is not None else settings.WHISPER_TEMPERATURE
             initial_prompt = initial_prompt or settings.WHISPER_INITIAL_PROMPT
             vad_filter = vad_filter if vad_filter is not None else settings.VAD_FILTER

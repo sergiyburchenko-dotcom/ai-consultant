@@ -300,6 +300,14 @@ async def websocket_transcribe(websocket: WebSocket):
             elif "bytes" in message:
                 # Audio data
                 audio_buffer.extend(message["bytes"])
+                max_bytes = settings.WS_MAX_AUDIO_SIZE_MB * 1024 * 1024
+                if len(audio_buffer) > max_bytes:
+                    await websocket.send_json({
+                        "type": "error",
+                        "error": f"Audio buffer exceeded {settings.WS_MAX_AUDIO_SIZE_MB}MB limit",
+                    })
+                    audio_buffer.clear()
+                    continue
                 chunk_duration = len(audio_buffer) / 32000  # 16kHz * 2 bytes
 
                 # Send partial result if buffer is large enough

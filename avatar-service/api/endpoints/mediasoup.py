@@ -7,6 +7,7 @@ PlainTransport and FFmpeg-based VP8 RTP streaming.
 
 import asyncio
 import logging
+import time
 import uuid
 from typing import Optional
 
@@ -21,6 +22,7 @@ router = APIRouter(prefix="/mediasoup", tags=["mediasoup"])
 
 # Active broadcaster sessions
 _broadcasters: dict[str, MediasoupBroadcaster] = {}
+_session_timestamps: dict[str, float] = {}
 
 
 class MediasoupConnectRequest(BaseModel):
@@ -48,6 +50,9 @@ class MediasoupPushFrameRequest(BaseModel):
 @router.post("/connect", response_model=MediasoupConnectResponse)
 async def connect_mediasoup(req: MediasoupConnectRequest):
     """Connect to mediasoup SFU and set up PlainTransport + Producer."""
+    # Clean stale sessions first (>30 min old)
+    await cleanup_stale_sessions()
+
     session_id = req.session_id or str(uuid.uuid4())
 
     if session_id in _broadcasters:
@@ -68,6 +73,7 @@ async def connect_mediasoup(req: MediasoupConnectRequest):
         broadcaster._target_height = req.height
 
         _broadcasters[session_id] = broadcaster
+        _session_timestamps[session_id] = time.time()
 
         return MediasoupConnectResponse(
             session_id=session_id,
@@ -87,9 +93,19 @@ async def connect_mediasoup(req: MediasoupConnectRequest):
 async def disconnect_mediasoup(session_id: str):
     """Disconnect from mediasoup SFU."""
     broadcaster = _broadcasters.pop(session_id, None)
+    _session_timestamps.pop(session_id, None)
     if broadcaster:
         await broadcaster.disconnect()
     return {"status": "ok"}
+
+
+@router.post("/cleanup")
+async def cleanup_sessions():
+    """Clean up all stale mediasoup sessions."""
+    count_before = len(_broadcasters)
+    await cleanup_stale_sessions(max_age_seconds=0)
+    count_after = len(_broadcasters)
+    return {"cleaned": count_before - count_after, "remaining": count_after}
 
 
 @router.post("/start-stream")
@@ -145,6 +161,7 @@ async def push_frame_to_mediasoup(session_id: str, frame):
     if not broadcaster or not broadcaster.is_connected:
         return False
 
+    _session_timestamps[session_id] = time.time()
     await broadcaster.push_frame_async(frame)
     return True
 
@@ -157,3 +174,19 @@ async def disconnect_all():
         except Exception as e:
             logger.error(f"Error disconnecting {session_id}: {e}")
     _broadcasters.clear()
+    _session_timestamps.clear()
+
+
+async def cleanup_stale_sessions(max_age_seconds: int = 1800):
+    """Disconnect sessions older than max_age_seconds (default 30 min)."""
+    now = time.time()
+    stale = [sid for sid, ts in _session_timestamps.items() if now - ts > max_age_seconds]
+    for sid in stale:
+        broadcaster = _broadcasters.pop(sid, None)
+        _session_timestamps.pop(sid, None)
+        if broadcaster:
+            try:
+                await broadcaster.disconnect()
+                logger.info(f"[Mediasoup] Cleaned up stale session: {sid}")
+            except Exception as e:
+                logger.error(f"[Mediasoup] Cleanup error for {sid}: {e}")

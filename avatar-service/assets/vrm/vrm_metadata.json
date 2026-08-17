@@ -1,0 +1,62 @@
+{
+  "testgen": {
+    "name": "TestGen",
+    "description": "",
+    "created_at": "2026-06-16T22:18:26Z"
+  },
+  "testgen_fixed": {
+    "name": "TestGen Fixed",
+    "description": "Fixed materials for visible rendering",
+    "created_at": "2026-06-17T09:12:07Z"
+  },
+  "brunette": {
+    "name": "brunette",
+    "description": "Female brunette avatar",
+    "created_at": "2026-06-23T05:49:44Z"
+  },
+  "example_b": {
+    "name": "Example_B",
+    "description": "",
+    "created_at": "2026-06-23T06:17:50Z"
+  },
+  "example_c": {
+    "name": "Example_C",
+    "description": "",
+    "created_at": "2026-06-23T06:17:55Z"
+  },
+  "vita": {
+    "name": "Vita",
+    "description": "",
+    "created_at": "2026-06-23T06:18:00Z"
+  },
+  "avatarsample_evrm": {
+    "name": "AvatarSample_E.vrm",
+    "description": "",
+    "created_at": "2026-06-23T06:19:22Z"
+  },
+  "avatarsample_fvrm": {
+    "name": "AvatarSample_F.vrm",
+    "description": "",
+    "created_at": "2026-06-23T06:19:26Z"
+  },
+  "avatarsample_gvrm": {
+    "name": "AvatarSample_G.vrm",
+    "description": "",
+    "created_at": "2026-06-23T06:19:30Z"
+  },
+  "mpfb": {
+    "name": "MPFB",
+    "description": "MPFB realistic male avatar",
+    "created_at": "2026-06-23T06:32:03Z"
+  },
+  "testmale": {
+    "name": "TestMale",
+    "description": "",
+    "created_at": "2026-06-23T12:57:48Z"
+  },
+  "male_student": {
+    "name": "Male Student",
+    "description": "Realistic male student avatar",
+    "created_at": "2026-06-23T13:20:09Z"
+  }
+}

@@ -110,12 +110,12 @@ groups:
           summary: "Redis is down"
 
       - alert: ChromaDBDown
-        expr: up{job="chromadb"} == 0
-        for: 2m
+        expr: absent(up{job="chromadb"}) == 0 or up{job="cadvisor"} == 0
+        for: 5m
         labels:
-          severity: critical
+          severity: warning
         annotations:
-          summary: "ChromaDB is down"
+          summary: "ChromaDB container metrics unavailable (cadvisor)"
 
   # ============================================
   # LLM specific

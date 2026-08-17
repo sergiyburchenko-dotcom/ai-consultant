@@ -122,6 +122,9 @@ async def lifespan(app: FastAPI):
     await webrtc_streamer.shutdown()
     await audio2video_pipeline.shutdown()
 
+    from api.endpoints.mediasoup import disconnect_all
+    await disconnect_all()
+
     logger.info("avatar_service_stopped")
 
 

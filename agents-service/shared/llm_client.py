@@ -117,7 +117,7 @@ class LLMClient:
         try:
             client = await self._get_client()
             r = await client.post(
-                f"{settings.EMBEDDING_BASE_URL}/v1/embeddings",
+                "/v1/embeddings",
                 json={"input": text, "model": settings.EMBEDDING_MODEL},
                 timeout=30.0,
             )
