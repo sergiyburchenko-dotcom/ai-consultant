@@ -89,10 +89,26 @@ export function AvatarPlayer({
   const mediasoupActive = mediasoup.state === "connected";
 
   const broadcasterConnectedRef = useRef(false);
+  const mediasoupSessionIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (mediasoupSessionIdRef.current) {
+        const sid = mediasoupSessionIdRef.current;
+        mediasoupSessionIdRef.current = null;
+        fetch(`/avatar/api/v1/mediasoup/disconnect?session_id=${sid}`, {
+          method: "POST",
+          headers: { "X-Internal-Token": process.env.NEXT_PUBLIC_INTERNAL_TOKEN || "" },
+        }).catch(() => {});
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (!mediasoupActive || broadcasterConnectedRef.current) return;
     broadcasterConnectedRef.current = true;
+    const sessionId = `session-${Date.now()}`;
+    mediasoupSessionIdRef.current = sessionId;
     console.log("[Mediasoup] Connecting broadcaster...");
     fetch("/avatar/api/v1/mediasoup/connect", {
       method: "POST",
@@ -101,7 +117,7 @@ export function AvatarPlayer({
         "X-Internal-Token": process.env.NEXT_PUBLIC_INTERNAL_TOKEN || "",
       },
       body: JSON.stringify({
-        session_id: `session-${Date.now()}`,
+        session_id: sessionId,
         room_id: "avatar-room",
         width: 256,
         height: 256,
