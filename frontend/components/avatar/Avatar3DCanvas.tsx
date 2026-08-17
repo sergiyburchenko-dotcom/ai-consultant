@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Canvas } from "@react-three/fiber";
-import { OrbitControls, Environment } from "@react-three/drei";
+import { OrbitControls } from "@react-three/drei";
 import { useAvatarAudio } from "@/hooks/useAvatarAudio";
 import { GLBAvatar } from "./GLBAvatar";
 
@@ -111,8 +111,6 @@ function Scene({
         minPolarAngle={Math.PI / 6}
         maxPolarAngle={Math.PI / 1.5}
       />
-
-      <Environment preset="studio" />
     </>
   );
 }
