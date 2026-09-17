@@ -45,8 +45,16 @@ class SpecialistAgent(LlmAgent):
             version=version,
             **kwargs,
         )
-        self.rag = rag_client.get(self.DOMAIN)
         self._register_common_tools()
+
+    @property
+    def rag(self):
+        """RAG client for this agent's domain.
+
+        Lazy: DOMAIN is assigned post-construction in agents/<d>/agent.py,
+        so binding at __init__ time would stick to kb_default (P2-S1).
+        """
+        return rag_client.get(self.DOMAIN)
 
     def _register_common_tools(self):
         """Register tools common to all specialist agents."""

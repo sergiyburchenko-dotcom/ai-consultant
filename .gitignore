@@ -54,8 +54,9 @@ dist/
 *.tsbuildinfo
 next-env.d.ts
 
-# Data directories
-data/
+# Data directories (runtime, not versioned) — except versioned KB sources
+data/*
+!data/kb/
 postgres-data/
 redis-data/
 chroma-data/
