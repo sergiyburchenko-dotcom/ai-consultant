@@ -126,7 +126,15 @@ class SpecialistAgent(LlmAgent):
         """Pre-fetch RAG context and prepend to user message."""
         results = await self.rag.query(user_query, top_k=3)
         if not results:
-            return user_query
+            # No KB context: explicit directive beats prompt rules (P1-S2).
+            # Model cannot reliably detect empty RAG on its own and confabulates.
+            return (
+                f"{user_query}\n\n"
+                "[Системне зауваження: база знань НЕ містить інформації за цим запитом. "
+                "Чесно повідом користувача, що точної інформації немає, НЕ вигадуй факти, "
+                "списки, дати чи числа, і запропонуй звернутись до приймальної комісії "
+                "або створити тікет.]"
+            )
 
         context_text = "\n\n".join([
             f"[Документ {i+1} (релевантність: {r['score']:.2f})]\n{r['text']}"
