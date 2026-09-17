@@ -232,6 +232,7 @@ export function useMediasoup(opts: UseMediasoupOpts = {}) {
 function waitForMessage(ws: WebSocket, type: string): Promise<any> {
   return new Promise((resolve, reject) => {
     const timeout = setTimeout(() => {
+      ws.removeEventListener("message", handler);
       reject(new Error(`Timeout waiting for ${type}`));
     }, 10000);
 

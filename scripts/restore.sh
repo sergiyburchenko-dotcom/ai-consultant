@@ -7,7 +7,7 @@ set -e
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
 
-BACKUP_BASE="/backups/ai-consultant"
+BACKUP_BASE="/opt/ai-consultant/backups"
 
 # Перевірити чи існує backup директорія
 if [ ! -d "$BACKUP_BASE" ]; then

@@ -286,9 +286,9 @@ class SileroTTS:
             logger.info("silero_model_unloaded")
 
     @staticmethod
-    def hash_text(text: str, speaker: str, speed: float) -> str:
-        """Generate cache key for text+speaker+speed."""
-        key = f"{text}|{speaker}|{speed}"
+    def hash_text(text: str, speaker: str, speed: float, sample_rate: int = 48000) -> str:
+        """Generate cache key for text+speaker+speed+sample_rate."""
+        key = f"{text}|{speaker}|{speed}|{sample_rate}"
         return hashlib.md5(key.encode()).hexdigest()
 
 

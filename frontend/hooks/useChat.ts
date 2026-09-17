@@ -30,7 +30,9 @@ export function useChat() {
 
   const getWsBase = () => {
     if (typeof window === "undefined") return "";
-    return process.env.NEXT_PUBLIC_WS_URL || `ws://${window.location.host}`;
+    if (process.env.NEXT_PUBLIC_WS_URL) return process.env.NEXT_PUBLIC_WS_URL;
+    const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
+    return `${proto}//${window.location.host}/ws`;
   };
 
   // Always-fresh handleChunk via ref

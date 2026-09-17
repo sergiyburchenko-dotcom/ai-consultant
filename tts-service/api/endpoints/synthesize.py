@@ -104,6 +104,7 @@ async def synthesize_json(request: SynthesisRequest):
             request.text,
             request.speaker or settings.DEFAULT_SPEAKER,
             request.speed or settings.DEFAULT_SPEED,
+            request.sample_rate or settings.DEFAULT_SAMPLE_RATE,
         )
         cached = audio_cache.get(cache_key)
 

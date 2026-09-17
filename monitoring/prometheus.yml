@@ -189,12 +189,4 @@ scrape_configs:
           service: 'redis'
           component: 'database'
 
-  # ============================================
-  # ChromaDB
-  # ============================================
-  - job_name: 'chromadb'
-    static_configs:
-      - targets: ['chromadb:8000']
-        labels:
-          service: 'chromadb'
-          component: 'vector-db'
+  # ChromaDB — cadvisor container metrics only (no /metrics endpoint)
