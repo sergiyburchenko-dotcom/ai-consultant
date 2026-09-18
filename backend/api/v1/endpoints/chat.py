@@ -73,6 +73,20 @@ class ConnectionManager:
 manager = ConnectionManager()
 
 
+async def _ws_send(websocket: WebSocket, message: dict) -> bool:
+    """Send JSON over WebSocket; return False if the socket already closed.
+
+    Prevents 'Cannot call send once a close message has been sent' noise
+    when the client disconnects mid-stream (P3-S1).
+    """
+    try:
+        await websocket.send_json(message)
+        return True
+    except (RuntimeError, WebSocketDisconnect):
+        logger.warning("ws_send_after_close", type=message.get("type"))
+        return False
+
+
 # ===========================
 # Helpers
 # ===========================
@@ -336,15 +350,21 @@ async def chat_websocket(
 
     except WebSocketDisconnect:
         logger.info("ws_disconnect", session_id=session_id_str)
+    except RuntimeError as e:
+        # Socket closed mid-stream (client went away); _ws_send already
+        # stopped sending. Not an error — just a gone client.
+        logger.info("ws_closed_midstream", error=str(e), session_id=session_id_str)
     except Exception as e:
-        logger.error("ws_error", error=str(e), session_id=session_id_str)
-        try:
-            await websocket.send_json({
-                "type": "error",
-                "error": str(e),
-            })
-        except Exception:
-            pass
+        logger.error(
+            "ws_error",
+            error_type=type(e).__name__,
+            error=str(e),
+            session_id=session_id_str,
+        )
+        await _ws_send(websocket, {
+            "type": "error",
+            "error": str(e),
+        })
     finally:
         await manager.disconnect(session_id_str)
         # Update session status
@@ -399,11 +419,12 @@ async def _process_ws_message(
         asyncio.create_task(_save_user())
 
     # Send start event
-    await websocket.send_json({
+    if not await _ws_send(websocket, {
         "type": "start",
         "conversation_id": str(conv_id),
         "agent_type": None,
-    })
+    }):
+        return
 
     # Stream from orchestrator
     full_response = ""
@@ -424,10 +445,11 @@ async def _process_ws_message(
                 if event_type == "content":
                     chunk_text = data.get("text", "")
                     full_response += chunk_text
-                    await websocket.send_json({
+                    if not await _ws_send(websocket, {
                         "type": "content",
                         "content": chunk_text,
-                    })
+                    }):
+                        return
                 elif event_type == "agent_type":
                     agent_type_str = data.get("agent", data.get("agentType", "general"))
                 elif event_type == "sources":
@@ -448,10 +470,11 @@ async def _process_ws_message(
                                     full_response = a["content"]
                             # Send full text only if no streaming content was received
                             if full_response:
-                                await websocket.send_json({
+                                if not await _ws_send(websocket, {
                                     "type": "content",
                                     "content": full_response,
-                                })
+                                }):
+                                    return
                         msg_metadata = data.get("status", {}).get("message", {}).get("metadata", {}) if data.get("status", {}).get("message") else {}
                         agent_type_str = msg_metadata.get("agent", agent_type_str)
                 elif event_type == "done":
@@ -473,16 +496,20 @@ async def _process_ws_message(
             agent_type_str = msg_metadata.get("agent", "general")
             sources = rpc_result.get("metadata", {}).get("sources", [])
 
-            await websocket.send_json({
+            await _ws_send(websocket, {
                 "type": "content",
                 "content": full_response,
             })
 
     except Exception as e:
-        logger.error("orchestrator_stream_failed", error=str(e))
-        await websocket.send_json({
+        logger.error(
+            "orchestrator_stream_failed",
+            error_type=type(e).__name__,
+            error=str(e),
+        )
+        await _ws_send(websocket, {
             "type": "error",
-            "error": f"Orchestrator failed: {str(e)}",
+            "error": f"Orchestrator failed: {type(e).__name__}: {str(e)}",
         })
         return
 
@@ -512,13 +539,13 @@ async def _process_ws_message(
 
     # Sources
     if sources:
-        await websocket.send_json({
+        await _ws_send(websocket, {
             "type": "sources",
             "sources": sources,
         })
 
     # End
-    await websocket.send_json({
+    await _ws_send(websocket, {
         "type": "end",
         "message_id": str(message_id),
         "conversation_id": str(conv_id),

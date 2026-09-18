@@ -125,8 +125,12 @@ class OrchestratorClient(BaseHTTPClient):
                         except json.JSONDecodeError:
                             continue
         except Exception as e:
-            logger.error("orchestrator_streaming_failed", error=str(e))
-            raise AgentError(f"Streaming failed: {str(e)}")
+            logger.error(
+                "orchestrator_streaming_failed",
+                error_type=type(e).__name__,
+                error=str(e),
+            )
+            raise AgentError(f"Streaming failed: {type(e).__name__}: {str(e)}")
 
     async def get_task(self, task_id: str) -> Dict[str, Any]:
         """Get task status."""
