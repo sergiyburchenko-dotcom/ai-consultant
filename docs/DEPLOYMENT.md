@@ -182,3 +182,19 @@ Scale-out recipe (when needed, before P8-S4 load test says so):
    -d csai02.srv.karazin.ua --email <owner>`,
   copy fullchain/privkey to `nginx/ssl/cert.pem|key.pem`, `nginx -s reload`.
 - Fallback: regenerate self-signed before 2027-06 via `scripts/generate_ssl.sh`.
+
+## Load test (P8-S4, 2026-09): 10 + 15 concurrent WS users
+
+Tool: `scripts/load_test_ws.py` (`python3 load_test_ws.py N` from any host
+with WS access). Query: short greeting, staggered starts.
+
+| Users | OK | Wall | First token p50/p100 | Total p50/p100 |
+|---|---|---|---|---|
+| 10 | 10/10 | 12.9s | 10.4 / 11.5s | 10.4 / 11.6s |
+| 15 | 15/15 | 17.5s | 13.4 / 15.0s | 13.4 / 15.4s |
+
+- Zero failures, zero restarts, zero WS/orchestrator tracebacks. Degradation
+  is linear queueing (single-GPU Ollama serializes; orchestrator cap 10
+  queues, not rejects). GPU steady at 92 pct - no leak.
+- vs single-user 4.7s: ~2-3x slower under load. Matches P7-S3 recipe trigger:
+  add orchestrator replica when sustained p50 >15s.
