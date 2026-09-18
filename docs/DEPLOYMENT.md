@@ -152,3 +152,18 @@ Scale-out recipe (when needed, before P8-S4 load test says so):
   Telegram bot token + chat_id in git. Rotate via BotFather, then templatize
   (envsubst or config reload from .env-managed file). Do NOT expand scope
   without owner approval.
+
+## Backup/DR validation (P8-S2, 2026-09)
+
+- Cron 02:00 daily (`crontab -l`); NOTE: root runs a duplicate 03:00 job too
+  (double backups) — needs sudo to remove, flagged not fixed.
+- `restore.sh` rewritten: old version expected nonexistent layout
+  (`ollama-data.tar.gz`, per-date dirs) and would stop the stack then restore
+  NOTHING. New: `--check-only` (default, safe) validates all 4 artifacts;
+  `--apply --yes` is the only destructive path.
+- Real bugs found by check-only: (1) retention `find -mtime +30` deleted the
+  fresh VRM copy (container mtimes 3+ months old) — backups silently shrank
+  41M->32M; excluded rolling `vrm/` from age deletion. (2) `docker cp` nesting
+  made `vrm/vrm/` — rm+recreate before copy. Verified: 210M total, 4/4 green
+  (pg scratch-restore 12 tables, sqlite integrity ok).
+- `backup.sh`: `chmod 600` on `config/env_*` snapshots (secrets).
