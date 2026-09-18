@@ -75,3 +75,19 @@ make build && make up
 
 ## Backups
 Schedule daily: `make backup` (or set up cron)
+
+## Security decisions (P7-S1, 2026-09)
+
+- **CORS lockdown:** server `.env` pins `CORS_ORIGINS` to localhost + 31.128.183.2
+  (http/https). Previous `["*"]` with `allow_credentials=True` is rejected by
+  browsers for credentialed requests; same-origin via nginx proxy is the norm.
+- **Rate limiting: nginx layer.** `api_limit` 60r/m (burst 20) on `/api/`,
+  `general_limit` 120r/m (burst 40) on `/`, generous burst 100 on `/ws/`
+  (reconnect storms only) — mirrored on :80 and :443. Verified: burst of 70
+  API calls -> ~20x200 + 503 rest.
+- **Backend has NO app-level limiter** (`get_rate_limit_key` helper exists but is
+  unused; no slowapi). Acceptable while nginx is the single entrypoint; revisit
+  if backends get exposed directly.
+- **TrustedHostMiddleware stays DISABLED.** It rejects `Host` with port (breaks
+  WS upgrades through nginx); nginx `server_name _` is the host boundary.
+  Revisit with real domain + Let's Encrypt (P8-S3).
