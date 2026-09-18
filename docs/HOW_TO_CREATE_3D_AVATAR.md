@@ -195,3 +195,9 @@ ssh -p 22382 admin2@csai02.srv.karazin.ua "curl -s -o /dev/null -w '%{http_code}
 ### Чорний екран
 - Перезавантажте сторінку (Ctrl+Shift+R)
 - Перевірте, що VRM файл валідний (відкрийте в VRM Inspector)
+
+## Zafiksovane rishennya: default avatar (P4-S1, 2026-09)
+- 3D VRM za zamovchuvannyam: vrm:brunette (docker-compose build-arg + Dockerfile default + settings store fallback).
+- 2D LivePortrait za zamovchuvannyam: consultant_avatar (okremyi pipeline).
+- Realne foto konsultanta: VIDKLADENO. Vymogy: frontalnyi portret, neitralnyi fon, 1024px+, pipeline vrm-generator.
+- Zmina defaulta vymagaye: onovyty 3 mistsya + perebuduvaty frontend (NEXT_PUBLIC_* bakes at build).
