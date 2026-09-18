@@ -91,3 +91,29 @@ Schedule daily: `make backup` (or set up cron)
 - **TrustedHostMiddleware stays DISABLED.** It rejects `Host` with port (breaks
   WS upgrades through nginx); nginx `server_name _` is the host boundary.
   Revisit with real domain + Let's Encrypt (P8-S3).
+
+## Secrets audit (P7-S2, 2026-09)
+
+Inventory (all locals verified):
+- Real `.env` files are gitignored; only `.env.example` placeholders are tracked. OK.
+- Server `/opt/ai-consultant/.env` perms were 664 -> fixed to 600.
+- Secret lengths on server: JWT 64, Postgres 64, Redis 64, internal token 64. OK.
+  GRAFANA_PASSWORD is 10 chars -> rotate to 24+ (internal port only, low urgency).
+- Hardcoded internal token removed from `docker-compose.yml` (2 spots) -> now
+  `${...:?must be set}` fail-fast. Nginx still carries the token twice
+  (`proxy_set_header X-Internal-Token`) because the static mount cannot expand
+  env vars; frontend bakes `NEXT_PUBLIC_*` at build time.
+- Weak guessable defaults remain in tracked compose: `TURN_CREDENTIAL`,
+  `REDIS_PASSWORD:-changeme`, `GRAFANA_PASSWORD:-admin`. Server `.env` overrides
+  all of them; fresh clones must set real values (fail-fast covers the token).
+- GitHub PAT embedded in server git remote URL: rotation DECLINED by owner
+  (2026-09). Revisit: revoke at github.com/settings/tokens, switch remote to SSH.
+
+Rotation procedure (internal token, when approved):
+1. `NEW=$(openssl rand -hex 32)`; set `INTERNAL_SERVICE_TOKEN` + 
+   `NEXT_PUBLIC_INTERNAL_TOKEN` in server `.env`.
+2. `sed -i s/OLD/NEW/ nginx/nginx.conf` (2 spots) + `docker exec nginx nginx -s reload`.
+3. `docker compose build frontend` (baked var) + `up -d frontend`.
+4. `docker compose up -d backend orchestrator faq-agent admission-agent
+   faculty-agent career-agent documents-agent avatar-service` (env consumers).
+5. Verify: WS chat E2E + `curl` avatar with new token + old token rejected.

@@ -91,7 +91,7 @@ services:
       context: ./frontend
       dockerfile: Dockerfile
       args:
-        NEXT_PUBLIC_INTERNAL_TOKEN: ${NEXT_PUBLIC_INTERNAL_TOKEN:-6277942464a91f94b34a88bbd58bb8689cb70b6c26e4dfa6f482dd9825df82af}
+        NEXT_PUBLIC_INTERNAL_TOKEN: ${INTERNAL_SERVICE_TOKEN:?set INTERNAL_SERVICE_TOKEN in .env}
         NEXT_PUBLIC_DEFAULT_AVATAR: "vrm:brunette"
         NEXT_PUBLIC_MEDIASOUP_URL: "/mediasoup/ws"
         AVATAR_SERVICE_URL: "http://avatar-service:8001"
@@ -105,7 +105,7 @@ services:
     environment:
       - NEXT_PUBLIC_API_URL=${API_URL:-http://localhost/api}
       - NEXT_PUBLIC_AVATAR_URL=${AVATAR_URL:-http://localhost/avatar}
-      - NEXT_PUBLIC_INTERNAL_TOKEN=6277942464a91f94b34a88bbd58bb8689cb70b6c26e4dfa6f482dd9825df82af
+      - NEXT_PUBLIC_INTERNAL_TOKEN=${INTERNAL_SERVICE_TOKEN:?set INTERNAL_SERVICE_TOKEN in .env}
       - AVATAR_SERVICE_URL=http://avatar-service:8001
       - BACKEND_URL=http://backend:8000
       - STT_SERVICE_URL=http://stt-service:8002
