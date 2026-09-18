@@ -1,7 +1,7 @@
 """API v1 router aggregator."""
 from fastapi import APIRouter
 
-from api.v1.endpoints import auth, chat, health, rag, tickets, university
+from api.v1.endpoints import analytics, auth, chat, health, rag, tickets, university
 
 api_router = APIRouter()
 
@@ -22,3 +22,6 @@ api_router.include_router(university.router)
 
 # Tickets
 api_router.include_router(tickets.router)
+
+# Analytics (event ingest + KPI stats)
+api_router.include_router(analytics.router)

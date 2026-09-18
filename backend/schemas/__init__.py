@@ -50,6 +50,13 @@ from schemas.ticket import (
     TicketUpdate,
     TicketResponse,
 )
+from schemas.analytics import (
+    AnalyticsEventIn,
+    AnalyticsEventOut,
+    AnalyticsStatsOut,
+    AnalyticsTopQuery,
+    AnalyticsStatsFullOut,
+)
 
 __all__ = [
     "BaseSchema",
@@ -93,4 +100,9 @@ __all__ = [
     "TicketCreate",
     "TicketUpdate",
     "TicketResponse",
+    "AnalyticsEventIn",
+    "AnalyticsEventOut",
+    "AnalyticsStatsOut",
+    "AnalyticsTopQuery",
+    "AnalyticsStatsFullOut",
 ]
