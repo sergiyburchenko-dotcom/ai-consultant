@@ -70,7 +70,14 @@ class IntentRouter:
         return agent, 0.3, "No clear match, using FAQ as fallback"
 
     def _keyword_match(self, query: str) -> Tuple[Optional[str], int]:
-        """Score each agent based on keyword overlap."""
+        """Score each agent based on keyword overlap.
+
+        Rules (P3-S2): ignore words shorter than 3 chars (particles like
+        'в', 'є', 'чи' substring-match everywhere); match only keyword ->
+        word direction so inflections hit ('факультет' in 'факультети')
+        without reverse noise ('в' in 'вступ'). Multi-word keywords are
+        handled by the bigram pass below. Ties break by agent priority.
+        """
         query_lower = query.lower()
         # Tokenize
         words = re.findall(r"\b\w+\b", query_lower)
@@ -78,8 +85,12 @@ class IntentRouter:
         scores: Dict[str, int] = {a.domain: 0 for a in self.agents}
 
         for word in words:
+            if len(word) < 3:
+                continue
             for kw, domain in self._keyword_index.items():
-                if kw in word or word in kw:
+                if " " in kw:
+                    continue
+                if kw in word:
                     scores[domain] += 1
 
         # Also check bigrams
@@ -92,7 +103,8 @@ class IntentRouter:
         if not scores or max(scores.values()) == 0:
             return None, 0
 
-        best_domain = max(scores, key=lambda d: scores[d])
+        priority = {a.domain: a.priority for a in self.agents}
+        best_domain = max(scores, key=lambda d: (scores[d], priority.get(d, 0)))
         return best_domain, scores[best_domain]
 
     async def _llm_classify(self, query: str) -> Tuple[Optional[str], float, str]:
