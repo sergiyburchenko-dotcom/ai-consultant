@@ -201,3 +201,8 @@ ssh -p 22382 admin2@csai02.srv.karazin.ua "curl -s -o /dev/null -w '%{http_code}
 - 2D LivePortrait za zamovchuvannyam: consultant_avatar (okremyi pipeline).
 - Realne foto konsultanta: VIDKLADENO. Vymogy: frontalnyi portret, neitralnyi fon, 1024px+, pipeline vrm-generator.
 - Zmina defaulta vymagaye: onovyty 3 mistsya + perebuduvaty frontend (NEXT_PUBLIC_* bakes at build).
+
+## 2D vs 3D split + P4-S2 QA (2026-09)
+- Realtime path: 3D VRM (brunette) + frontend frequency lip-sync. Zero server GPU per frame.
+- 2D LivePortrait: OFFLINE/PREVIEW ONLY. QA 1s audio -> 25 frames in 12.2s (RTF 12.2), no crash. VRAM 9710->10382MB (92% of 11GB). NEVER run together with LLM peak load.
+- mediasoup FFmpeg broadcaster wired (VP8 RTP via PlainTransport). 2D fallback kept, not deleted.
