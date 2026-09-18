@@ -25,7 +25,7 @@ async def test_full_pipeline_text_to_audio():
     # 2. Send text query
     async with httpx.AsyncClient(timeout=90.0) as c:
         r = await c.post(
-            f"{SERVICES['backend']}/api/v1/chat/chat/",
+            f"{SERVICES['backend']}/api/v1/chat/",
             json={"message": "Як записатись на навчання?"},
             headers={"Content-Type": "application/json"},
         )

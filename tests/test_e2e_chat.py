@@ -36,7 +36,7 @@ async def test_backend_chat():
 
     async with httpx.AsyncClient(timeout=60.0) as c:
         r = await c.post(
-            f"{SERVICES['backend']}/api/v1/chat/chat/",
+            f"{SERVICES['backend']}/api/v1/chat/",
             json={"message": "Привіт"},
             headers={"Content-Type": "application/json"},
         )
