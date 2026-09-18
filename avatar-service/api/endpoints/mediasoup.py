@@ -9,11 +9,9 @@ import asyncio
 import logging
 import time
 import uuid
-from typing import Optional
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
-
 from services.mediasoup_broadcaster import MediasoupBroadcaster
 
 logger = logging.getLogger(__name__)
@@ -23,10 +21,11 @@ router = APIRouter(prefix="/mediasoup", tags=["mediasoup"])
 # Active broadcaster sessions
 _broadcasters: dict[str, MediasoupBroadcaster] = {}
 _session_timestamps: dict[str, float] = {}
+_bg_tasks: set[asyncio.Task] = set()
 
 
 class MediasoupConnectRequest(BaseModel):
-    session_id: Optional[str] = None
+    session_id: str | None = None
     room_id: str = "avatar-room"
     width: int = 256
     height: int = 256
@@ -38,7 +37,7 @@ class MediasoupConnectResponse(BaseModel):
     transport_id: str
     producer_id: str
     port: int
-    rtcp_port: Optional[int]
+    rtcp_port: int | None
     ip: str
 
 
@@ -59,7 +58,9 @@ async def connect_mediasoup(req: MediasoupConnectRequest):
         # Auto-disconnect stale session
         try:
             old = _broadcasters.pop(session_id)
-            asyncio.create_task(old.disconnect())
+            _dt = asyncio.create_task(old.disconnect())
+            _bg_tasks.add(_dt)
+            _dt.add_done_callback(_bg_tasks.discard)
             logger.info(f"[Mediasoup] Auto-disconnected stale session: {session_id}")
         except Exception:
             pass
@@ -86,7 +87,7 @@ async def connect_mediasoup(req: MediasoupConnectRequest):
 
     except Exception as e:
         logger.error(f"Mediasoup connect failed: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=str(e)) from e
 
 
 @router.post("/disconnect")
@@ -131,7 +132,7 @@ async def stop_stream(session_id: str):
 
 
 @router.get("/status")
-async def get_status(session_id: Optional[str] = None):
+async def get_status(session_id: str | None = None):
     """Get mediasoup connection status."""
     if session_id:
         broadcaster = _broadcasters.get(session_id)

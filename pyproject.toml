@@ -25,12 +25,15 @@ ignore = [
     "B008",   # function call in default argument (FastAPI uses this)
     "RUF012", # mutable class attributes (pydantic models)
     "N818",   # exception name suffix (some exceptions don't follow convention)
+    "RUF001", # ambiguous-unicode check false-positives on every Ukrainian string
 ]
 
 [tool.ruff.lint.per-file-ignores]
 "__init__.py" = ["F401"]  # unused imports in __init__ are OK (re-exports)
-"tests/*" = ["B011"]      # assert False is OK in tests
+"tests/*" = ["B011"]  # assert False is OK in tests
 "**/tests/*" = ["B011"]
+"avatar-service/services/liveportrait_wrapper.py" = ["N806", "N803"]  # mirrors upstream LivePortrait var names (M_c2o, I_p_lst)
+"avatar-service/schemas/schemas.py" = ["N815"]  # WebRTC SDP wire-protocol names (sdpMid, ...)
 
 [tool.ruff.lint.isort]
 known-first-party = ["backend", "llm_service", "stt_service", "tts_service", "avatar_service", "agents_service", "shared"]

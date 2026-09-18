@@ -1,11 +1,11 @@
 """Ticket schemas."""
+
 from datetime import datetime
-from typing import List, Optional
 from uuid import UUID
 
+from db.models.ticket import TicketPriority, TicketStatus
 from pydantic import Field
 
-from db.models.ticket import TicketPriority, TicketStatus
 from schemas.base import BaseSchema, TimestampSchema
 
 
@@ -13,22 +13,22 @@ class TicketCreate(BaseSchema):
     """Create ticket."""
 
     subject: str = Field(..., min_length=3, max_length=255)
-    description: Optional[str] = None
+    description: str | None = None
     priority: TicketPriority = TicketPriority.MEDIUM
-    category: Optional[str] = None
-    tags: List[str] = []
-    conversation_id: Optional[UUID] = None
+    category: str | None = None
+    tags: list[str] = []
+    conversation_id: UUID | None = None
 
 
 class TicketUpdate(BaseSchema):
     """Update ticket."""
 
-    subject: Optional[str] = None
-    description: Optional[str] = None
-    status: Optional[TicketStatus] = None
-    priority: Optional[TicketPriority] = None
-    assigned_to: Optional[UUID] = None
-    tags: Optional[List[str]] = None
+    subject: str | None = None
+    description: str | None = None
+    status: TicketStatus | None = None
+    priority: TicketPriority | None = None
+    assigned_to: UUID | None = None
+    tags: list[str] | None = None
 
 
 class TicketResponse(TimestampSchema):
@@ -36,16 +36,16 @@ class TicketResponse(TimestampSchema):
 
     id: UUID
     subject: str
-    description: Optional[str]
+    description: str | None
     status: TicketStatus
     priority: TicketPriority
-    assigned_to: Optional[UUID]
-    user_id: Optional[UUID]
-    session_id: Optional[UUID]
-    conversation_id: Optional[UUID]
-    agent_type: Optional[str]
-    category: Optional[str]
-    tags: List[str]
+    assigned_to: UUID | None
+    user_id: UUID | None
+    session_id: UUID | None
+    conversation_id: UUID | None
+    agent_type: str | None
+    category: str | None
+    tags: list[str]
     created_at: datetime
     updated_at: datetime
-    resolved_at: Optional[datetime] = None
+    resolved_at: datetime | None = None

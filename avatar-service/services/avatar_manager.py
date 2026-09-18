@@ -1,12 +1,8 @@
 """Avatar manager: load, list, upload avatars."""
-import os
-import time
-import uuid
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 import numpy as np
-
 from core.config import settings
 from core.exceptions import AvatarNotFoundError, ValidationError
 from core.logging import get_logger
@@ -45,9 +41,9 @@ class AvatarManager:
     def __init__(self):
         self.assets_dir = Path(settings.AVATAR_ASSETS_DIR)
         self.assets_dir.mkdir(parents=True, exist_ok=True)
-        self._cache: Dict[str, np.ndarray] = {}
+        self._cache: dict[str, np.ndarray] = {}
 
-    def list_avatars(self) -> List[Dict[str, Any]]:
+    def list_avatars(self) -> list[dict[str, Any]]:
         """List all available avatars."""
         avatars = []
 
@@ -74,7 +70,7 @@ class AvatarManager:
 
         return avatars
 
-    def get_avatar_path(self, avatar_id: Optional[str] = None) -> Path:
+    def get_avatar_path(self, avatar_id: str | None = None) -> Path:
         """Get path to avatar image."""
         avatar_id = avatar_id or settings.DEFAULT_AVATAR
 
@@ -92,7 +88,7 @@ class AvatarManager:
 
         raise AvatarNotFoundError(f"Avatar {avatar_id} not found")
 
-    def get_avatar_info(self, avatar_id: Optional[str] = None) -> Dict[str, Any]:
+    def get_avatar_info(self, avatar_id: str | None = None) -> dict[str, Any]:
         """Get avatar metadata."""
         avatar_id = avatar_id or settings.DEFAULT_AVATAR
         avatars = self.list_avatars()
@@ -103,7 +99,7 @@ class AvatarManager:
 
         raise AvatarNotFoundError(f"Avatar {avatar_id} not found")
 
-    def load_avatar_image(self, avatar_id: Optional[str] = None) -> np.ndarray:
+    def load_avatar_image(self, avatar_id: str | None = None) -> np.ndarray:
         """Load avatar image as numpy array."""
         avatar_id = avatar_id or settings.DEFAULT_AVATAR
 
@@ -129,11 +125,11 @@ class AvatarManager:
         self,
         name: str,
         image_data: bytes,
-        description: Optional[str] = None,
-        gender: Optional[str] = None,
-        age_range: Optional[str] = None,
-        style: Optional[str] = None,
-    ) -> Dict[str, Any]:
+        description: str | None = None,
+        gender: str | None = None,
+        age_range: str | None = None,
+        style: str | None = None,
+    ) -> dict[str, Any]:
         """Upload new avatar image."""
         if not name or not name.strip():
             raise ValidationError("Avatar name is required")

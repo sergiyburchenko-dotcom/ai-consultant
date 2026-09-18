@@ -1,61 +1,62 @@
 """Pydantic schemas."""
+
+from schemas.analytics import (
+    AnalyticsEventIn,
+    AnalyticsEventOut,
+    AnalyticsStatsFullOut,
+    AnalyticsStatsOut,
+    AnalyticsTopQuery,
+)
 from schemas.base import (
     BaseSchema,
-    TimestampSchema,
-    PaginationParams,
-    PaginatedResponse,
-    HealthResponse,
     ErrorResponse,
-)
-from schemas.user import (
-    UserBase,
-    UserCreate,
-    UserUpdate,
-    UserResponse,
-    UserLoginRequest,
-    UserRegisterRequest,
-    TokenResponse,
+    HealthResponse,
+    PaginatedResponse,
+    PaginationParams,
+    TimestampSchema,
 )
 from schemas.chat import (
-    SessionCreate,
-    SessionResponse,
-    SessionEnd,
+    ChatRequest,
+    ChatResponse,
     ConversationCreate,
     ConversationResponse,
     MessageCreate,
     MessageResponse,
-    ChatRequest,
-    ChatResponse,
+    SessionCreate,
+    SessionEnd,
+    SessionResponse,
     StreamChunk,
     VoiceChatResponse,
 )
+from schemas.ticket import (
+    TicketCreate,
+    TicketResponse,
+    TicketUpdate,
+)
 from schemas.university import (
-    UniversityBase,
-    UniversityCreate,
-    UniversityUpdate,
-    UniversityResponse,
+    AdmissionRuleBase,
+    AdmissionRuleCreate,
+    AdmissionRuleResponse,
     FacultyBase,
     FacultyCreate,
     FacultyResponse,
     SpecialtyBase,
     SpecialtyCreate,
-    SpecialtyResponse,
-    AdmissionRuleBase,
-    AdmissionRuleCreate,
-    AdmissionRuleResponse,
     SpecialtyDetail,
+    SpecialtyResponse,
+    UniversityBase,
+    UniversityCreate,
+    UniversityResponse,
+    UniversityUpdate,
 )
-from schemas.ticket import (
-    TicketCreate,
-    TicketUpdate,
-    TicketResponse,
-)
-from schemas.analytics import (
-    AnalyticsEventIn,
-    AnalyticsEventOut,
-    AnalyticsStatsOut,
-    AnalyticsTopQuery,
-    AnalyticsStatsFullOut,
+from schemas.user import (
+    TokenResponse,
+    UserBase,
+    UserCreate,
+    UserLoginRequest,
+    UserRegisterRequest,
+    UserResponse,
+    UserUpdate,
 )
 
 __all__ = [

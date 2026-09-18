@@ -1,6 +1,5 @@
 """Orchestrator configuration."""
 from dataclasses import dataclass
-from typing import List
 
 
 @dataclass
@@ -11,7 +10,7 @@ class AgentEndpoint:
     name: str
     url: str
     description: str
-    keywords: List[str]
+    keywords: list[str]
     priority: int = 1  # higher = more preferred when ambiguous
 
 
@@ -24,7 +23,7 @@ ORCHESTRATOR_CONFIG = {
     "log_level": "INFO",
 }
 
-SPECIALIST_AGENTS: List[AgentEndpoint] = [
+SPECIALIST_AGENTS: list[AgentEndpoint] = [
     AgentEndpoint(
         domain="faq",
         name="FAQ Agent",

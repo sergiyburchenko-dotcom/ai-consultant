@@ -1,22 +1,20 @@
 """WebRTC signaling endpoints."""
-import asyncio
+import contextlib
 import json
-import time
-from typing import List
 
-from fastapi import APIRouter, Depends, HTTPException, WebSocket, status
-
-from api.dependencies import get_webrtc_streamer, verify_internal_token
 from core.config import settings
 from core.logging import get_logger
+from fastapi import APIRouter, Depends, HTTPException, WebSocket, status
 from schemas import (
     WebRTCAnswer,
     WebRTCIceCandidate,
     WebRTCOffer,
 )
-from services.audio2video_pipeline import Audio2VideoPipeline, audio2video_pipeline
+from services.audio2video_pipeline import audio2video_pipeline
 from services.video_handler import VideoHandler
-from services.webrtc_streamer import WebRTCStreamer, webrtc_streamer
+from services.webrtc_streamer import WebRTCStreamer
+
+from api.dependencies import get_webrtc_streamer, verify_internal_token
 
 router = APIRouter()
 logger = get_logger(__name__)
@@ -24,7 +22,7 @@ logger = get_logger(__name__)
 
 @router.post("/sessions")
 async def create_session(
-    avatar_id: str = None,
+    avatar_id: str | None = None,
     streamer: WebRTCStreamer = Depends(get_webrtc_streamer),
     token: str = Depends(verify_internal_token),
 ):
@@ -50,7 +48,7 @@ async def handle_offer(
         )
         return WebRTCAnswer(sdp=result["sdp"], type=result["type"], session_id=session_id)
     except ValueError as e:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e)) from e
 
 
 @router.post("/sessions/{session_id}/ice")
@@ -65,7 +63,7 @@ async def add_ice_candidate(
         out_candidates = await streamer.add_ice_candidate(session_id, candidate.dict())
         return {"candidates": out_candidates}
     except ValueError as e:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e)) from e
 
 
 @router.get("/sessions/{session_id}/ice/candidates")
@@ -132,6 +130,7 @@ async def animate_and_push(
     4. Client receives VP8 video in real-time
     """
     import base64
+
     import numpy as np
 
     if session_id not in streamer.peers:
@@ -170,7 +169,7 @@ async def animate_and_push(
 
     except Exception as e:
         logger.error("animate_push_failed", session_id=session_id, error=str(e))
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=str(e)) from e
 
 
 @router.post("/sessions/{session_id}/animate-rest")
@@ -187,6 +186,7 @@ async def animate_rest(
     Fallback for clients that can't use WebRTC video tracks.
     """
     import base64
+
     import numpy as np
 
     if session_id not in streamer.peers:
@@ -219,7 +219,7 @@ async def animate_rest(
 
     except Exception as e:
         logger.error("animate_rest_failed", session_id=session_id, error=str(e))
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=str(e)) from e
 
 
 @router.websocket("/ws/{session_id}")
@@ -244,7 +244,7 @@ async def webrtc_ws(
         await websocket.close(code=4001, reason="Unauthorized")
         return
 
-    MAX_AUDIO_BUFFER = 10 * 1024 * 1024  # 10MB
+    max_audio_buffer = 10 * 1024 * 1024  # 10MB
 
     try:
         msg = await websocket.receive_json()
@@ -287,7 +287,7 @@ async def webrtc_ws(
                     await websocket.send_json({"type": "pong"})
 
             elif "bytes" in msg:
-                if len(audio_buffer) + len(msg["bytes"]) > MAX_AUDIO_BUFFER:
+                if len(audio_buffer) + len(msg["bytes"]) > max_audio_buffer:
                     logger.warning("ws_audio_buffer_overflow", session_id=session_id)
                     audio_buffer.clear()
                 audio_buffer.extend(msg["bytes"])
@@ -295,14 +295,10 @@ async def webrtc_ws(
     except Exception as e:
         logger.error("webrtc_ws_error", session_id=session_id, error=str(e))
     finally:
-        try:
+        with contextlib.suppress(Exception):
             await streamer.close_peer(session_id)
-        except Exception:
-            pass
-        try:
+        with contextlib.suppress(Exception):
             await websocket.close()
-        except Exception:
-            pass
 
 
 async def _stream_frames_ws(
@@ -333,7 +329,7 @@ async def _stream_frames_ws(
         resolution="512x512",
         chunk_size=5,
     ):
-        for i, frame in enumerate(chunk["frames"]):
+        for _i, frame in enumerate(chunk["frames"]):
             jpeg = VideoHandler.frame_to_jpeg_bytes(frame, quality=75)
             # Send length prefix + JPEG
             await websocket.send_bytes(

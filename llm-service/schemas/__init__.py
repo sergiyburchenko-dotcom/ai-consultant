@@ -1,10 +1,11 @@
 """Schemas package for llm-service."""
+
 from .schemas import (
     ChatChoice,
+    ChatCompletionChoice,
     ChatCompletionChunk,
     ChatCompletionChunkChoice,
     ChatCompletionChunkDelta,
-    ChatCompletionChoice,
     ChatCompletionRequest,
     ChatCompletionResponse,
     ChatMessage,

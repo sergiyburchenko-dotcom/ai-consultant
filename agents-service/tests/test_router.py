@@ -1,6 +1,5 @@
 """Test intent router."""
 import pytest
-import pytest_asyncio
 
 
 @pytest.mark.asyncio
@@ -51,7 +50,7 @@ def test_keyword_index_built():
     router = IntentRouter()
     assert len(router._keyword_index) > 0
     assert "документ" in router._keyword_index or any(
-        "документ" in kw for kw in router._keyword_index.keys()
+        "документ" in kw for kw in router._keyword_index
     )
 
 

@@ -1,10 +1,8 @@
 """Knowledge base ingestion: load markdown/PDF, chunk, embed, store in ChromaDB."""
 import asyncio
 import hashlib
-import os
-import uuid
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from shared.config import settings
 from shared.embedding import embedding_service
@@ -16,7 +14,7 @@ logger = get_logger(__name__)
 class KBDocument:
     """Single document with metadata."""
 
-    def __init__(self, text: str, metadata: Dict[str, Any], doc_id: Optional[str] = None):
+    def __init__(self, text: str, metadata: dict[str, Any], doc_id: str | None = None):
         self.text = text
         self.metadata = metadata
         self.doc_id = doc_id or hashlib.sha256(text.encode()).hexdigest()[:16]
@@ -32,7 +30,7 @@ class TextChunker:
         self.chunk_size = chunk_size
         self.overlap = overlap
 
-    def chunk_text(self, text: str) -> List[str]:
+    def chunk_text(self, text: str) -> list[str]:
         """Split text into overlapping chunks."""
         text = text.strip()
         if not text:
@@ -68,7 +66,7 @@ class MarkdownLoader:
     """Load markdown files."""
 
     @staticmethod
-    def load(path: Path) -> List[KBDocument]:
+    def load(path: Path) -> list[KBDocument]:
         try:
             text = path.read_text(encoding="utf-8")
         except Exception as e:
@@ -95,7 +93,7 @@ class PDFLoader:
     """Load PDF files."""
 
     @staticmethod
-    def load(path: Path) -> List[KBDocument]:
+    def load(path: Path) -> list[KBDocument]:
         try:
             import pypdf
             reader = pypdf.PdfReader(str(path))
@@ -135,7 +133,7 @@ class KBIngestor:
         self,
         directory: str,
         collection: str,
-        domain: Optional[str] = None,
+        domain: str | None = None,
         recursive: bool = True,
     ) -> int:
         """Ingest all documents from a directory into a ChromaDB collection."""
@@ -144,7 +142,7 @@ class KBIngestor:
             logger.error("ingest_dir_not_found", path=str(path))
             return 0
 
-        documents: List[KBDocument] = []
+        documents: list[KBDocument] = []
         for file_path in path.rglob("*") if recursive else path.glob("*"):
             if not file_path.is_file():
                 continue
@@ -174,7 +172,7 @@ class KBIngestor:
 
         # Embed (batched)
         batch_size = 32
-        all_embeddings: List[List[float]] = []
+        all_embeddings: list[list[float]] = []
         for i in range(0, len(chunks), batch_size):
             batch = chunks[i: i + batch_size]
             embeddings = await embedding_service.embed_texts(batch)
@@ -212,7 +210,6 @@ class KBIngestor:
 
 async def main():
     """CLI: ingest from default data directories."""
-    from shared.config import settings as s
 
     ingestor = KBIngestor()
 

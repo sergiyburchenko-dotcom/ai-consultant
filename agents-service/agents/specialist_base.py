@@ -4,14 +4,12 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
-from shared.a2a.message import A2AMessage, Role
-from shared.a2a.task import Artifact, Task, TaskState
-from shared.config import settings
-from shared.llm_client import llm_client
-from shared.logging import get_logger
-from shared.rag_client import rag_client
 from agents.base.agent import AgentContext, LlmAgent
 from agents.base.tools import tool
+from shared.a2a.message import A2AMessage
+from shared.config import settings
+from shared.logging import get_logger
+from shared.rag_client import rag_client
 
 logger = get_logger(__name__)
 
@@ -86,7 +84,7 @@ class SpecialistAgent(LlmAgent):
         )
         async def create_ticket(
             question: str,
-            user_email: str = None,
+            user_email: str | None = None,
             priority: str = "normal",
         ) -> dict:
             """Create support ticket.

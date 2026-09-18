@@ -1,6 +1,5 @@
 """STT Service configuration."""
 from functools import lru_cache
-from typing import List
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -28,7 +27,7 @@ class Settings(BaseSettings):
     HOST: str = "0.0.0.0"
     PORT: int = 8002
     WORKERS: int = 1
-    CORS_ORIGINS: List[str] = ["*"]
+    CORS_ORIGINS: list[str] = ["*"]
 
     # Whisper model
     WHISPER_MODEL: str = "large-v3"
@@ -77,10 +76,10 @@ class Settings(BaseSettings):
     WS_ENABLE_PARTIAL_RESULTS: bool = True
 
     # Output formats
-    SUPPORTED_OUTPUT_FORMATS: List[str] = ["json", "text", "srt", "vtt", "tsv"]
+    SUPPORTED_OUTPUT_FORMATS: list[str] = ["json", "text", "srt", "vtt", "tsv"]
 
 
-@lru_cache()
+@lru_cache
 def get_settings() -> Settings:
     """Get cached settings."""
     return Settings()

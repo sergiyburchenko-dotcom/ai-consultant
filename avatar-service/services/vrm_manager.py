@@ -1,10 +1,8 @@
 """VRM avatar manager: upload, list, serve VRM 3D models."""
 import json
-import os
 import time
-import uuid
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from core.config import settings
 from core.exceptions import AvatarNotFoundError, ValidationError
@@ -30,7 +28,7 @@ class VRMManager:
     def _metadata_path(self) -> Path:
         return self.vrm_dir / VRM_METADATA_FILE
 
-    def _load_metadata(self) -> Dict[str, Dict[str, Any]]:
+    def _load_metadata(self) -> dict[str, dict[str, Any]]:
         path = self._metadata_path()
         if path.exists():
             try:
@@ -58,7 +56,7 @@ class VRMManager:
         avatar_id = "".join(c for c in avatar_id if c.isalnum() or c == "_")
         return avatar_id
 
-    def _find_all_models(self) -> List[Path]:
+    def _find_all_models(self) -> list[Path]:
         """Find all supported 3D model files (.vrm and .glb)."""
         models = []
         for file_path in self.vrm_dir.iterdir():
@@ -66,7 +64,7 @@ class VRMManager:
                 models.append(file_path)
         return models
 
-    def list_vrms(self) -> List[Dict[str, Any]]:
+    def list_vrms(self) -> list[dict[str, Any]]:
         """List all VRM/3D avatars."""
         vrms = []
         for file_path in self._find_all_models():
@@ -84,7 +82,7 @@ class VRMManager:
         vrms.sort(key=lambda x: x.get("created_at", ""), reverse=True)
         return vrms
 
-    def get_vrm_info(self, vrm_id: str) -> Dict[str, Any]:
+    def get_vrm_info(self, vrm_id: str) -> dict[str, Any]:
         """Get VRM metadata."""
         file_path = None
         for ext in SUPPORTED_EXTENSIONS:
@@ -121,8 +119,8 @@ class VRMManager:
         self,
         name: str,
         vrm_data: bytes,
-        description: Optional[str] = None,
-    ) -> Dict[str, Any]:
+        description: str | None = None,
+    ) -> dict[str, Any]:
         """Upload a new VRM avatar."""
         if not name or not name.strip():
             raise ValidationError("VRM avatar name is required")

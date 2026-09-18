@@ -1,6 +1,5 @@
 """Test WebRTC streamer."""
 import pytest
-import pytest_asyncio
 
 
 @pytest.mark.asyncio

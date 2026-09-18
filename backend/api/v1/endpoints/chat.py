@@ -1,19 +1,11 @@
 """Chat endpoints: WebSocket + REST."""
+
 import asyncio
+import contextlib
 import json
 import uuid
 from datetime import datetime, timedelta, timezone
-from typing import Optional
 from uuid import UUID
-
-from fastapi import (
-    APIRouter,
-    Depends,
-    WebSocket,
-    WebSocketDisconnect,
-)
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.config import settings
 from core.exceptions import AgentError
@@ -22,17 +14,21 @@ from db.database import AsyncSessionLocal, get_db
 from db.models.conversation import AgentType
 from db.models.message import MessageRole
 from db.models.session import Session, SessionStatus
+from fastapi import (
+    APIRouter,
+    Depends,
+    WebSocket,
+    WebSocketDisconnect,
+)
 from schemas.chat import (
     ChatRequest,
     ChatResponse,
-    StreamChunk,
 )
 from services import (
-    avatar_client,
-    llm_client,
     orchestrator_client,
-    tts_client,
 )
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter(prefix="/chat", tags=["chat"])
 logger = get_logger(__name__)
@@ -72,6 +68,17 @@ class ConnectionManager:
 
 manager = ConnectionManager()
 
+# Background tasks (DB saves) — tracked so the loop doesn't GC them (RUF006)
+_bg_tasks: set = set()
+
+
+def _spawn(coro):
+    """Spawn a tracked fire-and-forget task."""
+    task = asyncio.create_task(coro)
+    _bg_tasks.add(task)
+    task.add_done_callback(_bg_tasks.discard)
+    return task
+
 
 async def _ws_send(websocket: WebSocket, message: dict) -> bool:
     """Send JSON over WebSocket; return False if the socket already closed.
@@ -96,12 +103,12 @@ async def _save_message(
     session_id: UUID,
     role: MessageRole,
     content: str,
-    agent_type: Optional[AgentType] = None,
-    audio_url: Optional[str] = None,
-    video_url: Optional[str] = None,
-    sources: list = None,
-    tokens_used: Optional[int] = None,
-    latency_ms: Optional[int] = None,
+    agent_type: AgentType | None = None,
+    audio_url: str | None = None,
+    video_url: str | None = None,
+    sources: list | None = None,
+    tokens_used: int | None = None,
+    latency_ms: int | None = None,
 ) -> UUID:
     """Save message to database."""
     from db.models.message import Message
@@ -135,16 +142,14 @@ async def _save_message(
 async def _get_or_create_conversation(
     db: AsyncSession,
     session_id: UUID,
-    conversation_id: Optional[UUID] = None,
+    conversation_id: UUID | None = None,
     primary_agent: AgentType = AgentType.GENERAL,
 ) -> UUID:
     """Get existing or create new conversation."""
     from db.models.conversation import Conversation
 
     if conversation_id:
-        result = await db.execute(
-            select(Conversation).where(Conversation.id == conversation_id)
-        )
+        result = await db.execute(select(Conversation).where(Conversation.id == conversation_id))
         conv = result.scalar_one_or_none()
         if conv:
             return conv.id
@@ -192,7 +197,7 @@ async def chat(
     )
 
     # Save user message
-    user_msg_id = await _save_message(
+    await _save_message(
         db=db,
         conversation_id=conv_id,
         session_id=new_session.id,
@@ -218,7 +223,9 @@ async def chat(
             if a.get("type") == "text":
                 response_text += a.get("content", "")
         status = rpc_result.get("status", {})
-        msg_metadata = status.get("message", {}).get("metadata", {}) if status.get("message") else {}
+        msg_metadata = (
+            status.get("message", {}).get("metadata", {}) if status.get("message") else {}
+        )
         agent_type_str = msg_metadata.get("agent", msg_metadata.get("agent_type", "general"))
         sources = rpc_result.get("metadata", {}).get("sources", [])
 
@@ -230,7 +237,7 @@ async def chat(
 
     except Exception as e:
         logger.error("orchestrator_failed", error=str(e))
-        raise AgentError(f"Orchestrator failed: {str(e)}")
+        raise AgentError(f"Orchestrator failed: {e!s}") from e
 
     latency_ms = int((datetime.now(timezone.utc) - start).total_seconds() * 1000)
 
@@ -262,7 +269,7 @@ async def chat(
 @router.websocket("/ws")
 async def chat_websocket(
     websocket: WebSocket,
-    session_id: Optional[str] = None,
+    session_id: str | None = None,
 ):
     """WebSocket chat with streaming, TTS, and avatar."""
     await websocket.accept()
@@ -289,13 +296,13 @@ async def chat_websocket(
     await manager.connect(session_id_str, websocket)
 
     # Send session info
-    await websocket.send_json({
-        "type": "session",
-        "session_id": session_id_str,
-        "timestamp": now.isoformat(),
-    })
-
-    current_conversation_id: Optional[UUID] = None
+    await websocket.send_json(
+        {
+            "type": "session",
+            "session_id": session_id_str,
+            "timestamp": now.isoformat(),
+        }
+    )
 
     try:
         while True:
@@ -304,10 +311,12 @@ async def chat_websocket(
             try:
                 payload = json.loads(data)
             except json.JSONDecodeError:
-                await websocket.send_json({
-                    "type": "error",
-                    "error": "Invalid JSON",
-                })
+                await websocket.send_json(
+                    {
+                        "type": "error",
+                        "error": "Invalid JSON",
+                    }
+                )
                 continue
 
             msg_type = payload.get("type", "message")
@@ -318,10 +327,12 @@ async def chat_websocket(
             generate_avatar = payload.get("generate_avatar", True)
 
             if not content and msg_type != "ping":
-                await websocket.send_json({
-                    "type": "error",
-                    "error": "Empty message",
-                })
+                await websocket.send_json(
+                    {
+                        "type": "error",
+                        "error": "Empty message",
+                    }
+                )
                 continue
 
             if msg_type == "ping":
@@ -329,12 +340,10 @@ async def chat_websocket(
                 continue
 
             # Convert conv_id
-            conv_id: Optional[UUID] = None
+            conv_id: UUID | None = None
             if conv_id_str:
-                try:
+                with contextlib.suppress(ValueError):
                     conv_id = UUID(conv_id_str)
-                except ValueError:
-                    pass
 
             # Process message
             await _process_ws_message(
@@ -361,16 +370,20 @@ async def chat_websocket(
             error=str(e),
             session_id=session_id_str,
         )
-        await _ws_send(websocket, {
-            "type": "error",
-            "error": str(e),
-        })
+        await _ws_send(
+            websocket,
+            {
+                "type": "error",
+                "error": str(e),
+            },
+        )
     finally:
         await manager.disconnect(session_id_str)
         # Update session status
         try:
             async with AsyncSessionLocal() as db:
                 from sqlalchemy import update
+
                 await db.execute(
                     update(Session)
                     .where(Session.id == session_uuid)
@@ -386,8 +399,8 @@ async def chat_websocket(
 async def _process_ws_message(
     websocket: WebSocket,
     session_id: UUID,
-    conversation_id: Optional[UUID],
-    current_conversation_ref: Optional[list],  # [conv_id]
+    conversation_id: UUID | None,
+    current_conversation_ref: list | None,  # [conv_id]
     message: str,
     language: str,
     stream: bool,
@@ -416,14 +429,18 @@ async def _process_ws_message(
                     role=MessageRole.USER,
                     content=message,
                 )
-        asyncio.create_task(_save_user())
+
+        _spawn(_save_user())
 
     # Send start event
-    if not await _ws_send(websocket, {
-        "type": "start",
-        "conversation_id": str(conv_id),
-        "agent_type": None,
-    }):
+    if not await _ws_send(
+        websocket,
+        {
+            "type": "start",
+            "conversation_id": str(conv_id),
+            "agent_type": None,
+        },
+    ):
         return
 
     # Stream from orchestrator
@@ -445,10 +462,13 @@ async def _process_ws_message(
                 if event_type == "content":
                     chunk_text = data.get("text", "")
                     full_response += chunk_text
-                    if not await _ws_send(websocket, {
-                        "type": "content",
-                        "content": chunk_text,
-                    }):
+                    if not await _ws_send(
+                        websocket,
+                        {
+                            "type": "content",
+                            "content": chunk_text,
+                        },
+                    ):
                         return
                 elif event_type == "agent_type":
                     agent_type_str = data.get("agent", data.get("agentType", "general"))
@@ -469,13 +489,19 @@ async def _process_ws_message(
                                 if a.get("type") == "text" and a.get("content"):
                                     full_response = a["content"]
                             # Send full text only if no streaming content was received
-                            if full_response:
-                                if not await _ws_send(websocket, {
+                            if full_response and not await _ws_send(
+                                websocket,
+                                {
                                     "type": "content",
                                     "content": full_response,
-                                }):
-                                    return
-                        msg_metadata = data.get("status", {}).get("message", {}).get("metadata", {}) if data.get("status", {}).get("message") else {}
+                                },
+                            ):
+                                return
+                        msg_metadata = (
+                            data.get("status", {}).get("message", {}).get("metadata", {})
+                            if data.get("status", {}).get("message")
+                            else {}
+                        )
                         agent_type_str = msg_metadata.get("agent", agent_type_str)
                 elif event_type == "done":
                     pass  # Final event, will fall through to end
@@ -492,14 +518,21 @@ async def _process_ws_message(
             for a in artifacts:
                 if a.get("type") == "text":
                     full_response += a.get("content", "")
-            msg_metadata = rpc_result.get("status", {}).get("message", {}).get("metadata", {}) if rpc_result.get("status", {}).get("message") else {}
+            msg_metadata = (
+                rpc_result.get("status", {}).get("message", {}).get("metadata", {})
+                if rpc_result.get("status", {}).get("message")
+                else {}
+            )
             agent_type_str = msg_metadata.get("agent", "general")
             sources = rpc_result.get("metadata", {}).get("sources", [])
 
-            await _ws_send(websocket, {
-                "type": "content",
-                "content": full_response,
-            })
+            await _ws_send(
+                websocket,
+                {
+                    "type": "content",
+                    "content": full_response,
+                },
+            )
 
     except Exception as e:
         logger.error(
@@ -507,10 +540,13 @@ async def _process_ws_message(
             error_type=type(e).__name__,
             error=str(e),
         )
-        await _ws_send(websocket, {
-            "type": "error",
-            "error": f"Orchestrator failed: {type(e).__name__}: {str(e)}",
-        })
+        await _ws_send(
+            websocket,
+            {
+                "type": "error",
+                "error": f"Orchestrator failed: {type(e).__name__}: {e!s}",
+            },
+        )
         return
 
     latency_ms = int((datetime.now(timezone.utc) - start).total_seconds() * 1000)
@@ -532,23 +568,30 @@ async def _process_ws_message(
                 sources=sources,
                 latency_ms=latency_ms,
             )
-    asyncio.create_task(_save_assistant())
+
+    _spawn(_save_assistant())
 
     # TTS is handled by frontend useAutoTts hook — no backend TTS call needed
     # Frontend synthesizes audio on first content chunk for lower latency
 
     # Sources
     if sources:
-        await _ws_send(websocket, {
-            "type": "sources",
-            "sources": sources,
-        })
+        await _ws_send(
+            websocket,
+            {
+                "type": "sources",
+                "sources": sources,
+            },
+        )
 
     # End
-    await _ws_send(websocket, {
-        "type": "end",
-        "message_id": str(message_id),
-        "conversation_id": str(conv_id),
-        "agent_type": agent_type_str,
-        "latency_ms": latency_ms,
-    })
+    await _ws_send(
+        websocket,
+        {
+            "type": "end",
+            "message_id": str(message_id),
+            "conversation_id": str(conv_id),
+            "agent_type": agent_type_str,
+            "latency_ms": latency_ms,
+        },
+    )

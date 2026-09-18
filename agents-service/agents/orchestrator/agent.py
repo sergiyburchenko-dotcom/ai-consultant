@@ -1,19 +1,16 @@
 """Orchestrator agent (Google ADK-style with routing)."""
-import json
-import re
-from typing import Any, AsyncGenerator, Dict, List, Optional
+from collections.abc import AsyncGenerator
+from typing import Any
 
-from shared.a2a.message import A2AMessage, Role
-from shared.a2a.task import Task, TaskState
-from shared.config import settings
-from shared.llm_client import llm_client
-from shared.logging import get_logger
 from agents.base.agent import AgentContext, BaseAgent
-from agents.base.tools import Tool, tool
+from agents.base.tools import tool
 from agents.orchestrator.config import SPECIALIST_AGENTS
 from agents.orchestrator.coordinator import multi_agent_coordinator
 from agents.orchestrator.router import intent_router
 from agents.orchestrator.system_prompt import ORCHESTRATOR_SYSTEM_PROMPT
+from shared.a2a.message import A2AMessage
+from shared.config import settings
+from shared.logging import get_logger
 
 logger = get_logger(__name__)
 
@@ -53,7 +50,7 @@ class OrchestratorAgent(BaseAgent):
             name="route_to_agent",
             description="Route a user query to a specialist agent by domain. Returns the agent's response.",
         )
-        async def route_to_agent(query: str, domain: str) -> Dict[str, Any]:
+        async def route_to_agent(query: str, domain: str) -> dict[str, Any]:
             """Route query to specialist agent.
 
             Args:
@@ -71,7 +68,7 @@ class OrchestratorAgent(BaseAgent):
             name="list_agents",
             description="List all available specialist agents with their capabilities.",
         )
-        async def list_agents() -> List[Dict[str, str]]:
+        async def list_agents() -> list[dict[str, str]]:
             """List specialist agents."""
             return [
                 {
@@ -88,9 +85,9 @@ class OrchestratorAgent(BaseAgent):
         )
         async def escalate_to_human(
             question: str,
-            user_email: Optional[str] = None,
-            context: Optional[str] = None,
-        ) -> Dict[str, Any]:
+            user_email: str | None = None,
+            context: str | None = None,
+        ) -> dict[str, Any]:
             """Create support ticket for human handoff."""
             try:
                 from shared.http_client import HTTPClient
@@ -171,7 +168,7 @@ class OrchestratorAgent(BaseAgent):
         self,
         message: A2AMessage,
         context: AgentContext,
-    ) -> AsyncGenerator[Dict[str, Any], None]:
+    ) -> AsyncGenerator[dict[str, Any], None]:
         """Stream response with true token-level streaming from specialist."""
         user_text = message.text_content()
         session_id = context.session_id

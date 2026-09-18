@@ -1,12 +1,11 @@
 """Intent routing — keyword + LLM-based agent selection."""
 import json
 import re
-from typing import Dict, List, Optional, Tuple
 
-from shared.llm_client import llm_client
-from shared.logging import get_logger
 from agents.orchestrator.config import SPECIALIST_AGENTS, AgentEndpoint
 from agents.orchestrator.system_prompt import ORCHESTRATOR_SYSTEM_PROMPT
+from shared.llm_client import llm_client
+from shared.logging import get_logger
 
 logger = get_logger(__name__)
 
@@ -24,7 +23,7 @@ class IntentRouter:
         self.agents = SPECIALIST_AGENTS
         self._keyword_index = self._build_keyword_index()
 
-    def _build_keyword_index(self) -> Dict[str, str]:
+    def _build_keyword_index(self) -> dict[str, str]:
         """Build keyword → agent_domain lookup."""
         index = {}
         for agent in self.agents:
@@ -32,7 +31,7 @@ class IntentRouter:
                 index[kw.lower()] = agent.domain
         return index
 
-    async def route(self, query: str) -> Tuple[AgentEndpoint, float, str]:
+    async def route(self, query: str) -> tuple[AgentEndpoint, float, str]:
         """
         Determine which agent should handle this query.
 
@@ -69,7 +68,7 @@ class IntentRouter:
         agent = self._get_agent("faq")
         return agent, 0.3, "No clear match, using FAQ as fallback"
 
-    def _keyword_match(self, query: str) -> Tuple[Optional[str], int]:
+    def _keyword_match(self, query: str) -> tuple[str | None, int]:
         """Score each agent based on keyword overlap.
 
         Rules (P3-S2): ignore words shorter than 3 chars (particles like
@@ -82,7 +81,7 @@ class IntentRouter:
         # Tokenize
         words = re.findall(r"\b\w+\b", query_lower)
 
-        scores: Dict[str, int] = {a.domain: 0 for a in self.agents}
+        scores: dict[str, int] = {a.domain: 0 for a in self.agents}
 
         for word in words:
             if len(word) < 3:
@@ -107,7 +106,7 @@ class IntentRouter:
         best_domain = max(scores, key=lambda d: (scores[d], priority.get(d, 0)))
         return best_domain, scores[best_domain]
 
-    async def _llm_classify(self, query: str) -> Tuple[Optional[str], float, str]:
+    async def _llm_classify(self, query: str) -> tuple[str | None, float, str]:
         """Use LLM to classify the query."""
         try:
             response = await llm_client.chat(

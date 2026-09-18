@@ -10,7 +10,7 @@ from pythonjsonlogger import jsonlogger
 from core.config import settings
 
 
-def setup_logging(level: str = None, fmt: str = None) -> None:
+def setup_logging(level: str | None = None, fmt: str | None = None) -> None:
     """Configure logging."""
     log_level = level or settings.LOG_LEVEL
     log_format = fmt or settings.LOG_FORMAT

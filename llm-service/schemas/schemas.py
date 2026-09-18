@@ -1,5 +1,6 @@
 """Pydantic schemas for llm-service API."""
-from typing import Any, Dict, List, Optional
+
+from typing import Any, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -12,10 +13,10 @@ class HealthResponse(BaseSchema):
     status: str
     version: str
     ollama_running: bool
-    models: List[str] = Field(default_factory=list)
+    models: list[str] = Field(default_factory=list)
     gpu_available: bool = False
-    gpu_memory_used_mb: Optional[float] = None
-    gpu_memory_total_mb: Optional[float] = None
+    gpu_memory_used_mb: float | None = None
+    gpu_memory_total_mb: float | None = None
 
 
 class ModelInfo(BaseSchema):
@@ -23,41 +24,41 @@ class ModelInfo(BaseSchema):
     object: str = "model"
     created: int
     owned_by: str = "ollama"
-    size: Optional[int] = None
-    family: Optional[str] = None
-    parameter_size: Optional[str] = None
-    quantization_level: Optional[str] = None
+    size: int | None = None
+    family: str | None = None
+    parameter_size: str | None = None
+    quantization_level: str | None = None
 
 
 class ModelList(BaseSchema):
     object: str = "list"
-    data: List[ModelInfo] = Field(default_factory=list)
+    data: list[ModelInfo] = Field(default_factory=list)
 
 
 class ChatMessage(BaseSchema):
     role: str
     content: str
-    name: Optional[str] = None
+    name: str | None = None
 
 
 class ChatRequest(BaseSchema):
     model: str
-    messages: List[ChatMessage]
-    temperature: Optional[float] = 0.7
-    top_p: Optional[float] = 0.9
-    top_k: Optional[int] = 40
-    max_tokens: Optional[int] = 2048
+    messages: list[ChatMessage]
+    temperature: float | None = 0.7
+    top_p: float | None = 0.9
+    top_k: int | None = 40
+    max_tokens: int | None = 2048
     stream: bool = False
-    stop: Optional[List[str]] = None
-    system: Optional[str] = None
-    presence_penalty: Optional[float] = None
-    frequency_penalty: Optional[float] = None
-    options: Optional[Dict[str, Any]] = None
-    format: Optional[str] = None
-    keep_alive: Optional[str] = None
-    seed: Optional[int] = None
-    num_predict: Optional[int] = None
-    raw: Optional[bool] = None
+    stop: list[str] | None = None
+    system: str | None = None
+    presence_penalty: float | None = None
+    frequency_penalty: float | None = None
+    options: dict[str, Any] | None = None
+    format: str | None = None
+    keep_alive: str | None = None
+    seed: int | None = None
+    num_predict: int | None = None
+    raw: bool | None = None
 
 
 class ChatChoice(BaseSchema):
@@ -77,24 +78,24 @@ class ChatResponse(BaseSchema):
     object: str = "chat.completion"
     created: int
     model: str
-    choices: List[ChatChoice]
+    choices: list[ChatChoice]
     usage: ChatUsage
 
 
 class CompletionRequest(BaseSchema):
     model: str
     prompt: str
-    temperature: Optional[float] = 0.7
-    top_p: Optional[float] = 0.9
-    top_k: Optional[int] = 40
-    max_tokens: Optional[int] = 2048
+    temperature: float | None = 0.7
+    top_p: float | None = 0.9
+    top_k: int | None = 40
+    max_tokens: int | None = 2048
     stream: bool = False
-    stop: Optional[List[str]] = None
-    system: Optional[str] = None
-    context: Optional[int] = None
-    format: Optional[str] = None
-    keep_alive: Optional[str] = None
-    options: Optional[Dict[str, Any]] = None
+    stop: list[str] | None = None
+    system: str | None = None
+    context: int | None = None
+    format: str | None = None
+    keep_alive: str | None = None
+    options: dict[str, Any] | None = None
 
 
 class CompletionChoice(BaseSchema):
@@ -108,21 +109,21 @@ class CompletionResponse(BaseSchema):
     object: str = "text_completion"
     created: int
     model: str
-    choices: List[CompletionChoice]
+    choices: list[CompletionChoice]
     usage: ChatUsage
 
 
 class EmbeddingRequest(BaseSchema):
     model: str
     input: Any  # str or List[str]
-    encoding_format: Optional[str] = "float"
-    keep_alive: Optional[str] = None
+    encoding_format: str | None = "float"
+    keep_alive: str | None = None
 
 
 class EmbeddingData(BaseSchema):
     index: int
     object: str = "embedding"
-    embedding: List[float]
+    embedding: list[float]
 
 
 class EmbeddingUsage(BaseSchema):
@@ -132,20 +133,20 @@ class EmbeddingUsage(BaseSchema):
 
 class EmbeddingResponse(BaseSchema):
     object: str = "list"
-    data: List[EmbeddingData]
+    data: list[EmbeddingData]
     model: str
     usage: EmbeddingUsage
 
 
 class ChatCompletionChunkDelta(BaseSchema):
-    role: Optional[str] = None
-    content: Optional[str] = None
+    role: str | None = None
+    content: str | None = None
 
 
 class ChatCompletionChunkChoice(BaseSchema):
     index: int = 0
     delta: ChatCompletionChunkDelta
-    finish_reason: Optional[str] = None
+    finish_reason: str | None = None
 
 
 class ChatCompletionChunk(BaseSchema):
@@ -153,12 +154,12 @@ class ChatCompletionChunk(BaseSchema):
     object: str = "chat.completion.chunk"
     created: int
     model: str
-    choices: List[ChatCompletionChunkChoice]
+    choices: list[ChatCompletionChunkChoice]
 
 
 class DeltaContent(BaseSchema):
-    role: Optional[str] = None
-    content: Optional[str] = None
+    role: str | None = None
+    content: str | None = None
 
 
 class ChatCompletionRequest(ChatRequest):
@@ -176,7 +177,7 @@ class ChatCompletionResponse(BaseSchema):
     object: str = "chat.completion"
     created: int
     model: str
-    choices: List[ChatCompletionChoice]
+    choices: list[ChatCompletionChoice]
     usage: Optional["UsageInfo"] = None
 
 

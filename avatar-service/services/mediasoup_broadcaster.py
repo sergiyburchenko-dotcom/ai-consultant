@@ -6,17 +6,12 @@ via PlainTransport using FFmpeg VP8 RTP encoding.
 """
 
 import asyncio
-import json
 import logging
 import os
 import subprocess
-import struct
-import time
-from typing import Optional
 
 import aiohttp
 import numpy as np
-from PIL import Image
 
 logger = logging.getLogger(__name__)
 
@@ -31,16 +26,17 @@ class MediasoupBroadcaster:
         self.session_id = session_id
         self.room_id = room_id
         self.broadcaster_id = f"avatar-{session_id}"
-        self.ffmpeg_process: Optional[subprocess.Popen] = None
-        self.video_transport_id: Optional[str] = None
-        self.video_producer_id: Optional[str] = None
-        self.video_port: Optional[int] = None
-        self.video_rtcp_port: Optional[int] = None
-        self.video_ip: Optional[str] = None
+        self.ffmpeg_process: subprocess.Popen | None = None
+        self.video_transport_id: str | None = None
+        self.video_producer_id: str | None = None
+        self.video_port: int | None = None
+        self.video_rtcp_port: int | None = None
+        self.video_ip: str | None = None
         self.video_ssrc = 22222
         self.video_pt = 101
-        self._session: Optional[aiohttp.ClientSession] = None
+        self._session: aiohttp.ClientSession | None = None
         self._connected = False
+        self._stderr_task: asyncio.Task | None = None
 
     async def _get_session(self) -> aiohttp.ClientSession:
         if self._session is None or self._session.closed:
@@ -159,8 +155,9 @@ class MediasoupBroadcaster:
             bufsize=width * height * 3 * 10,  # Buffer ~10 frames
         )
 
-        # Start stderr reader for logging
-        asyncio.create_task(self._read_ffmpeg_stderr())
+        # Start stderr reader for logging (tracked task)
+        if self._stderr_task is None or self._stderr_task.done():
+            self._stderr_task = asyncio.create_task(self._read_ffmpeg_stderr())
 
     async def _read_ffmpeg_stderr(self):
         """Read FFmpeg stderr for logging."""
@@ -211,6 +208,9 @@ class MediasoupBroadcaster:
 
     def stop_ffmpeg(self):
         """Stop FFmpeg process."""
+        if self._stderr_task is not None and not self._stderr_task.done():
+            self._stderr_task.cancel()
+        self._stderr_task = None
         if self.ffmpeg_process:
             try:
                 if self.ffmpeg_process.stdin:

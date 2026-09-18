@@ -1,4 +1,5 @@
 """API module."""
+
 from api.endpoints import chat, completions, embeddings, models
 
 api_router_modules = {

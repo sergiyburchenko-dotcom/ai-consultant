@@ -2,20 +2,19 @@
 LLM Service - FastAPI wrapper for Ollama
 Provides OpenAI-compatible API for LLM inference
 """
-from contextlib import asynccontextmanager
-from typing import AsyncIterator
 
-from fastapi import FastAPI, Request
-from fastapi.exceptions import RequestValidationError
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.responses import JSONResponse, PlainTextResponse
-from fastapi.exceptions import HTTPException as FastAPIHTTPException
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 
 from api.endpoints import chat, completions, embeddings, models as models_endpoint
 from core.config import settings
 from core.exceptions import AppException
-from core.logging import setup_logging, get_logger
+from core.logging import get_logger, setup_logging
+from fastapi import FastAPI, Request
+from fastapi.exceptions import HTTPException as FastAPIHTTPException, RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
+from fastapi.responses import JSONResponse, PlainTextResponse
 from services import ModelManager, ollama_client
 
 # Setup logging
@@ -41,7 +40,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         logger.error("ollama_unavailable", url=settings.OLLAMA_HOST)
     else:
         # Auto-setup models
-        manager = ModelManager(ollama_client)
+        ModelManager(ollama_client)
 
         if settings.AUTO_PULL_MODEL:
             try:
@@ -58,17 +57,20 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
                             break
 
                 # Create custom model if not exists
-                if not any(settings.CUSTOM_MODEL_NAME in n for n in model_names):
-                    if settings.AUTO_CREATE_CUSTOM:
-                        from services.model_manager import CONSULTANT_MODELFILE
-                        logger.info("creating_custom_model", model=settings.CUSTOM_MODEL_NAME)
-                        async for progress in ollama_client.create_model(
-                            settings.CUSTOM_MODEL_NAME,
-                            CONSULTANT_MODELFILE,
-                        ):
-                            if progress.get("status") in ["success", "complete"]:
-                                logger.info("custom_model_created", model=settings.CUSTOM_MODEL_NAME)
-                                break
+                if (
+                    not any(settings.CUSTOM_MODEL_NAME in n for n in model_names)
+                    and settings.AUTO_CREATE_CUSTOM
+                ):
+                    from services.model_manager import CONSULTANT_MODELFILE
+
+                    logger.info("creating_custom_model", model=settings.CUSTOM_MODEL_NAME)
+                    async for progress in ollama_client.create_model(
+                        settings.CUSTOM_MODEL_NAME,
+                        CONSULTANT_MODELFILE,
+                    ):
+                        if progress.get("status") in ["success", "complete"]:
+                            logger.info("custom_model_created", model=settings.CUSTOM_MODEL_NAME)
+                            break
 
                 # Preload
                 if settings.PRELOAD_MODEL:

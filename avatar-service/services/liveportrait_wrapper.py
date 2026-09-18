@@ -4,13 +4,11 @@ Uses LivePortrait's low-level wrapper for frame-by-frame animation
 with synthetic motion derived from audio energy.
 """
 import os
-import time
 import sys
-from pathlib import Path
-from typing import Any, Dict, List, Optional
+import time
+from typing import Any
 
 import numpy as np
-
 from core.config import settings
 from core.exceptions import AnimationError, ModelLoadError
 from core.logging import get_logger
@@ -42,7 +40,7 @@ class LivePortraitWrapper:
         self.inference_cfg = None
         self.crop_cfg = None
         self.cropper = None
-        self.device: Optional[str] = None
+        self.device: str | None = None
         self._loaded = False
 
     async def load(self) -> None:
@@ -64,8 +62,8 @@ class LivePortraitWrapper:
                 os.environ["CUDA_VISIBLE_DEVICES"] = settings.CUDA_VISIBLE_DEVICES
 
             # Import LivePortrait components
-            from src.config.inference_config import InferenceConfig
             from src.config.crop_config import CropConfig
+            from src.config.inference_config import InferenceConfig
             from src.live_portrait_wrapper import LivePortraitWrapper as LPLowLevel
             from src.utils.cropper import Cropper
 
@@ -94,20 +92,20 @@ class LivePortraitWrapper:
 
         except Exception as e:
             logger.error("liveportrait_load_failed", error=str(e))
-            raise ModelLoadError(f"Failed to load LivePortrait: {str(e)}")
+            raise ModelLoadError(f"Failed to load LivePortrait: {e!s}") from e
 
     async def animate(
         self,
         source_image: np.ndarray,
-        driving_audio: Optional[np.ndarray] = None,
-        driving_frames: Optional[np.ndarray] = None,
+        driving_audio: np.ndarray | None = None,
+        driving_frames: np.ndarray | None = None,
         audio_sample_rate: int = 16000,
         fps: int = 25,
         resolution: str = "512x512",
         relative_motion: bool = True,
         paste_back: bool = False,
         enhance_lipsync: bool = True,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """
         Animate source image using driving audio.
 
@@ -140,8 +138,8 @@ class LivePortraitWrapper:
         start = time.time()
 
         try:
-            import torch
             import cv2
+            import torch
 
             # Parse resolution
             out_w, out_h = self._parse_resolution(resolution)
@@ -159,14 +157,13 @@ class LivePortraitWrapper:
             if isinstance(source_crop_result, dict):
                 source_256 = source_crop_result["img_crop_256x256"]
                 source_lmk = source_crop_result["lmk_crop_256x256"]
-                M_o2c = source_crop_result["M_o2c"]
+                source_crop_result["M_o2c"]
                 M_c2o = source_crop_result["M_c2o"]
                 source_crop_bgr = source_crop_result["img_crop"]
             else:
-                source_crop_bgr = source_crop_result[0] if isinstance(source_crop_result, (list, tuple)) else source_crop_result
-                source_lmk = source_crop_result[1] if isinstance(source_crop_result, (list, tuple)) and len(source_crop_result) > 1 else None
+                source_crop_bgr = source_crop_result[0] if isinstance(source_crop_result, list | tuple) else source_crop_result
+                source_lmk = source_crop_result[1] if isinstance(source_crop_result, list | tuple) and len(source_crop_result) > 1 else None
                 source_256 = cv2.resize(source_crop_bgr, (256, 256))
-                M_o2c = None
                 M_c2o = None
 
             # Prepare source tensor
@@ -285,15 +282,15 @@ class LivePortraitWrapper:
             raise
         except Exception as e:
             logger.error("animation_failed", error=str(e), exc_info=True)
-            raise AnimationError(f"Animation failed: {str(e)}")
+            raise AnimationError(f"Animation failed: {e!s}") from e
 
     def _audio_to_motion(
         self,
-        audio: Optional[np.ndarray],
+        audio: np.ndarray | None,
         sample_rate: int,
         fps: int,
         n_frames: int,
-    ) -> Dict[str, np.ndarray]:
+    ) -> dict[str, np.ndarray]:
         """
         Convert audio to synthetic motion parameters (vectorized).
 
@@ -362,7 +359,6 @@ class LivePortraitWrapper:
     @staticmethod
     def _get_rotation_matrix(pitch, yaw, roll):
         """Get rotation matrix from euler angles."""
-        import torch
         from src.utils.camera import get_rotation_matrix
         return get_rotation_matrix(pitch, yaw, roll)
 
@@ -430,7 +426,6 @@ class LivePortraitWrapper:
         """Paste cropped frame back to original image."""
         try:
             import cv2
-            from src.utils.crop import prepare_paste_back, paste_back
 
             h, w = source_full.shape[:2]
             # Use simple resize-based paste back as fallback

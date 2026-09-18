@@ -1,15 +1,10 @@
 """Avatar CRUD endpoints."""
-import base64
-from typing import List
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
-from fastapi.responses import FileResponse
-
-from api.dependencies import get_avatar_manager, get_vrm_manager, verify_internal_token
 from core.exceptions import AvatarNotFoundError, ValidationError
 from core.logging import get_logger
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
+from fastapi.responses import FileResponse
 from schemas import (
-    AvatarCreate,
     AvatarInfo,
     AvatarList,
     VRMAvatarInfo,
@@ -18,6 +13,8 @@ from schemas import (
 )
 from services.avatar_manager import AvatarManager
 from services.vrm_manager import VRMManager
+
+from api.dependencies import get_avatar_manager, get_vrm_manager, verify_internal_token
 
 router = APIRouter()
 logger = get_logger(__name__)
@@ -40,7 +37,7 @@ async def get_avatar(avatar_id: str, manager: AvatarManager = Depends(get_avatar
         info = manager.get_avatar_info(avatar_id)
         return AvatarInfo(**info)
     except AvatarNotFoundError as e:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e)) from e
 
 
 @router.get("/default/info", response_model=AvatarInfo)
@@ -92,7 +89,7 @@ async def upload_avatar(
         )
         return AvatarInfo(**result)
     except ValidationError as e:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)) from e
 
 
 @router.delete(
@@ -106,9 +103,9 @@ async def delete_avatar(avatar_id: str, manager: AvatarManager = Depends(get_ava
         manager.delete_avatar(avatar_id)
         return None
     except AvatarNotFoundError:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Avatar not found")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Avatar not found") from None
     except ValidationError as e:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)) from e
 
 
 @router.get("/{avatar_id}/image")
@@ -121,7 +118,7 @@ async def get_avatar_image(
         path = manager.get_avatar_path(avatar_id)
         return FileResponse(path)
     except AvatarNotFoundError as e:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e)) from e
 
 
 # ──────────────────────────────────────────────
@@ -149,7 +146,7 @@ async def get_vrm_avatar(
         info = manager.get_vrm_info(vrm_id)
         return VRMAvatarInfo(**info)
     except AvatarNotFoundError as e:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e)) from e
 
 
 @router.get("/vrm/{vrm_id}/file")
@@ -166,7 +163,7 @@ async def get_vrm_file(
             filename=path.name,
         )
     except AvatarNotFoundError as e:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e)) from e
 
 
 @router.post(
@@ -203,7 +200,7 @@ async def upload_vrm_avatar(
         )
         return VRMUploadResponse(**result)
     except ValidationError as e:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)) from e
 
 
 @router.delete(
@@ -220,4 +217,4 @@ async def delete_vrm_avatar(
         manager.delete_vrm(vrm_id)
         return None
     except AvatarNotFoundError as e:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e)) from e

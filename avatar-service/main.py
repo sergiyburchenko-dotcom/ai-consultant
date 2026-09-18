@@ -1,11 +1,11 @@
 """Avatar service: FastAPI app for audio-driven avatar animation."""
 import asyncio
-import sys
 import time
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 
 import uvicorn
+from api.v1 import api_router
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
@@ -13,13 +13,11 @@ from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from prometheus_client import (
     CONTENT_TYPE_LATEST,
-    Counter,
     Gauge,
     Histogram,
     generate_latest,
 )
 
-from api.v1 import api_router
 try:
     from api.endpoints.mediasoup import router as mediasoup_router
     MEDIASOUP_AVAILABLE = True
@@ -36,7 +34,7 @@ from core.exceptions import (
     ModelLoadError,
     ValidationError,
 )
-from core.logging import setup_logging, get_logger
+from core.logging import get_logger, setup_logging
 from services.audio2video_pipeline import audio2video_pipeline
 from services.avatar_manager import avatar_manager
 from services.webrtc_streamer import webrtc_streamer
@@ -114,10 +112,8 @@ async def lifespan(app: FastAPI):
 
     if preload_task and not preload_task.done():
         preload_task.cancel()
-        try:
+        with suppress(asyncio.CancelledError):
             await preload_task
-        except asyncio.CancelledError:
-            pass
 
     await webrtc_streamer.shutdown()
     await audio2video_pipeline.shutdown()

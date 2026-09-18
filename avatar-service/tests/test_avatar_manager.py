@@ -1,13 +1,12 @@
 """Test avatar manager."""
 import numpy as np
 import pytest
-
 from core.exceptions import AvatarNotFoundError, ValidationError
 
 
 def test_list_avatars_empty(tmp_path, monkeypatch):
-    from services.avatar_manager import AvatarManager
     from services import avatar_manager as am_module
+    from services.avatar_manager import AvatarManager
 
     m = AvatarManager()
     m.assets_dir = tmp_path
@@ -18,8 +17,8 @@ def test_list_avatars_empty(tmp_path, monkeypatch):
 
 
 def test_upload_avatar(tmp_path, monkeypatch):
-    from services.avatar_manager import AvatarManager
     from services import avatar_manager as am_module
+    from services.avatar_manager import AvatarManager
 
     m = AvatarManager()
     m.assets_dir = tmp_path
@@ -39,8 +38,8 @@ def test_upload_avatar(tmp_path, monkeypatch):
 
 
 def test_upload_avatar_invalid_format(tmp_path, monkeypatch):
-    from services.avatar_manager import AvatarManager
     from services import avatar_manager as am_module
+    from services.avatar_manager import AvatarManager
 
     m = AvatarManager()
     m.assets_dir = tmp_path
@@ -51,8 +50,8 @@ def test_upload_avatar_invalid_format(tmp_path, monkeypatch):
 
 
 def test_get_avatar_path_not_found(tmp_path, monkeypatch):
-    from services.avatar_manager import AvatarManager
     from services import avatar_manager as am_module
+    from services.avatar_manager import AvatarManager
 
     m = AvatarManager()
     m.assets_dir = tmp_path
@@ -64,8 +63,8 @@ def test_get_avatar_path_not_found(tmp_path, monkeypatch):
 
 def test_delete_avatar_default_forbidden(monkeypatch, tmp_path):
     from core.config import settings
-    from services.avatar_manager import AvatarManager
     from services import avatar_manager as am_module
+    from services.avatar_manager import AvatarManager
 
     m = AvatarManager()
     m.assets_dir = tmp_path
@@ -76,8 +75,8 @@ def test_delete_avatar_default_forbidden(monkeypatch, tmp_path):
 
 
 def test_clear_cache(monkeypatch, tmp_path):
-    from services.avatar_manager import AvatarManager
     from services import avatar_manager as am_module
+    from services.avatar_manager import AvatarManager
 
     m = AvatarManager()
     m.assets_dir = tmp_path

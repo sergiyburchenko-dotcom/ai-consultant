@@ -1,10 +1,7 @@
 """Simple file-based cache for TTS results."""
-import hashlib
-import json
-import os
 import time
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any
 
 from core.config import settings
 from core.logging import get_logger
@@ -23,7 +20,7 @@ class AudioCache:
         else:
             self.cache_dir = None
 
-    def get(self, key: str) -> Optional[bytes]:
+    def get(self, key: str) -> bytes | None:
         """Get cached audio."""
         if not self.enabled:
             return None
@@ -75,7 +72,7 @@ class AudioCache:
                 pass
         return count
 
-    def stats(self) -> Dict[str, Any]:
+    def stats(self) -> dict[str, Any]:
         """Get cache statistics."""
         if not self.enabled:
             return {"enabled": False}

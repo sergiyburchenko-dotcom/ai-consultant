@@ -1,13 +1,12 @@
 """Custom middleware."""
+
 import time
 import uuid
-from typing import Awaitable, Callable
+from collections.abc import Awaitable, Callable
 
+from core.logging import get_logger
 from fastapi import Request, Response
 from starlette.middleware.base import BaseHTTPMiddleware
-
-from core.config import settings
-from core.logging import get_logger
 
 logger = get_logger(__name__)
 

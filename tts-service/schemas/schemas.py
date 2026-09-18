@@ -1,5 +1,4 @@
 """Pydantic schemas for tts-service API."""
-from typing import List, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -10,14 +9,14 @@ class BaseSchema(BaseModel):
 
 class SynthesisRequest(BaseSchema):
     text: str = Field(..., min_length=1, max_length=5000)
-    speaker: Optional[str] = None
+    speaker: str | None = None
     language: str = "uk"
     sample_rate: int = 48000
     speed: float = Field(default=1.0, ge=0.5, le=2.0)
     pitch: float = Field(default=1.0, ge=0.5, le=2.0)
-    emotion: Optional[str] = None
+    emotion: str | None = None
     output_format: str = Field(default="wav", pattern="^(wav|mp3|opus|ogg|pcm)$")
-    format: Optional[str] = Field(default=None, pattern="^(wav|mp3|opus|pcm)$")
+    format: str | None = Field(default=None, pattern="^(wav|mp3|opus|pcm)$")
     stream: bool = False
     put_accent: bool = True
     put_yo: bool = True
@@ -31,21 +30,21 @@ class SynthesisResult(BaseSchema):
     text_length: int
     processing_time: float
     format: str = "wav"
-    audio_url: Optional[str] = None
-    model_version: Optional[str] = None
+    audio_url: str | None = None
+    model_version: str | None = None
 
 
 class SpeakerInfo(BaseSchema):
     id: str
     name: str
-    gender: Optional[str] = None
-    language: Optional[str] = None
-    sample_url: Optional[str] = None
+    gender: str | None = None
+    language: str | None = None
+    sample_url: str | None = None
     is_default: bool = False
-    description: Optional[str] = None
+    description: str | None = None
 
 
 class SpeakersResponse(BaseSchema):
-    speakers: List[SpeakerInfo]
-    default: Optional[str] = None
+    speakers: list[SpeakerInfo]
+    default: str | None = None
     total: int

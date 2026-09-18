@@ -1,4 +1,5 @@
 """API v1 router aggregator."""
+
 from fastapi import APIRouter
 
 from api.v1.endpoints import analytics, auth, chat, health, rag, tickets, university

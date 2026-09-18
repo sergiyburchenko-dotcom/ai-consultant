@@ -1,10 +1,10 @@
 """Test task manager."""
 import asyncio
+
 import pytest
-import pytest_asyncio
 
 from shared.a2a.message import A2AMessage
-from shared.a2a.task import TaskState
+from shared.a2a.task import Task, TaskState
 
 
 @pytest.mark.asyncio
@@ -61,8 +61,9 @@ async def test_task_failure():
 @pytest.mark.asyncio
 async def test_cancel_task():
     import asyncio
+
     from agents.base.task_manager import TaskManager
-    from shared.a2a.task import Task
+
 
     manager = TaskManager()
 

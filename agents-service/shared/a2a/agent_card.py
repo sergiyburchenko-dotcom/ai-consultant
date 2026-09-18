@@ -1,7 +1,6 @@
 """Agent Card (capability advertisement)."""
-from typing import List, Optional
 
-from pydantic import BaseModel, Field, HttpUrl
+from pydantic import BaseModel, Field
 
 
 class AgentSkill(BaseModel):
@@ -10,10 +9,10 @@ class AgentSkill(BaseModel):
     id: str
     name: str
     description: str
-    input_modes: List[str] = Field(default_factory=lambda: ["text"])
-    output_modes: List[str] = Field(default_factory=lambda: ["text"])
-    examples: List[str] = Field(default_factory=list)
-    tags: List[str] = Field(default_factory=list)
+    input_modes: list[str] = Field(default_factory=lambda: ["text"])
+    output_modes: list[str] = Field(default_factory=lambda: ["text"])
+    examples: list[str] = Field(default_factory=list)
+    tags: list[str] = Field(default_factory=list)
 
 
 class AgentCapabilities(BaseModel):
@@ -29,14 +28,14 @@ class AgentProvider(BaseModel):
     """Agent provider info."""
 
     organization: str
-    url: Optional[str] = None
+    url: str | None = None
 
 
 class AgentAuthentication(BaseModel):
     """Auth schemes supported."""
 
-    schemes: List[str] = Field(default_factory=lambda: ["bearer"])
-    credentials: Optional[str] = None
+    schemes: list[str] = Field(default_factory=lambda: ["bearer"])
+    credentials: str | None = None
 
 
 class AgentCard(BaseModel):
@@ -46,11 +45,11 @@ class AgentCard(BaseModel):
     description: str
     version: str = "1.0.0"
     url: str  # base URL of the agent
-    provider: Optional[AgentProvider] = None
-    documentation_url: Optional[str] = None
+    provider: AgentProvider | None = None
+    documentation_url: str | None = None
     capabilities: AgentCapabilities = Field(default_factory=AgentCapabilities)
-    skills: List[AgentSkill] = Field(default_factory=list)
-    default_input_modes: List[str] = Field(default_factory=lambda: ["text"])
-    default_output_modes: List[str] = Field(default_factory=lambda: ["text"])
-    authentication: Optional[AgentAuthentication] = None
+    skills: list[AgentSkill] = Field(default_factory=list)
+    default_input_modes: list[str] = Field(default_factory=lambda: ["text"])
+    default_output_modes: list[str] = Field(default_factory=lambda: ["text"])
+    authentication: AgentAuthentication | None = None
     metadata: dict = Field(default_factory=dict)

@@ -1,10 +1,7 @@
 """Embeddings endpoint."""
-import time
 
-from fastapi import APIRouter, HTTPException
-
-from core.config import settings
 from core.logging import get_logger
+from fastapi import APIRouter, HTTPException
 from schemas import (
     EmbeddingData,
     EmbeddingRequest,
@@ -39,7 +36,7 @@ async def create_embeddings(request: EmbeddingRequest):
             embeddings.append(emb)
         except Exception as e:
             logger.error("embeddings_single_failed", error=str(e))
-            raise HTTPException(status_code=500, detail=str(e))
+            raise HTTPException(status_code=500, detail=str(e)) from e
 
     # Build response
     data = [

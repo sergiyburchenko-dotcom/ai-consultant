@@ -1,13 +1,11 @@
 """Video utilities: frame-to-video, format conversion."""
 import io
 import os
-import time
 import uuid
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 import numpy as np
-
 from core.config import settings
 from core.logging import get_logger
 
@@ -21,8 +19,8 @@ class VideoHandler:
     def frames_to_video(
         frames: np.ndarray,
         fps: int,
-        output_path: Optional[str] = None,
-        audio_path: Optional[str] = None,
+        output_path: str | None = None,
+        audio_path: str | None = None,
         codec: str = "libx264",
         bitrate: str = "2M",
         preset: str = "medium",
@@ -49,7 +47,6 @@ class VideoHandler:
             Path(settings.OUTPUT_DIR).mkdir(parents=True, exist_ok=True)
 
         try:
-            import imageio
             import imageio_ffmpeg
 
             # Use imageio with ffmpeg
@@ -87,7 +84,7 @@ class VideoHandler:
             except ImportError:
                 raise ImportError(
                     "Need imageio_ffmpeg or opencv-python for video encoding"
-                )
+                ) from None
 
         # Add audio if provided
         if audio_path and os.path.exists(audio_path):
@@ -157,7 +154,7 @@ class VideoHandler:
     def frames_to_base64_stream(
         frames: np.ndarray,
         quality: int = 75,
-    ) -> List[str]:
+    ) -> list[str]:
         """Convert frames to base64 JPEG strings."""
         import base64
 
@@ -168,7 +165,7 @@ class VideoHandler:
         return result
 
     @staticmethod
-    def get_video_info(video_path: str) -> Dict[str, Any]:
+    def get_video_info(video_path: str) -> dict[str, Any]:
         """Get video file metadata."""
         try:
             import subprocess

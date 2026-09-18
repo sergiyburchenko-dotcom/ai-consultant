@@ -1,15 +1,13 @@
 """Redis connection."""
-from typing import Optional
 
 import redis.asyncio as aioredis
-
 from core.config import settings
 from core.logging import get_logger
 
 logger = get_logger(__name__)
 
 # Global Redis client
-_redis_client: Optional[aioredis.Redis] = None
+_redis_client: aioredis.Redis | None = None
 
 
 async def init_redis() -> aioredis.Redis:
@@ -56,14 +54,14 @@ class CacheService:
     def __init__(self, client: aioredis.Redis):
         self.client = client
 
-    async def get(self, key: str) -> Optional[str]:
+    async def get(self, key: str) -> str | None:
         return await self.client.get(key)
 
     async def set(
         self,
         key: str,
         value: str,
-        ttl: Optional[int] = None,
+        ttl: int | None = None,
     ) -> None:
         if ttl:
             await self.client.setex(key, ttl, value)
@@ -93,7 +91,7 @@ class CacheService:
     async def hset(self, name: str, key: str, value: str) -> None:
         await self.client.hset(name, key, value)
 
-    async def hget(self, name: str, key: str) -> Optional[str]:
+    async def hget(self, name: str, key: str) -> str | None:
         return await self.client.hget(name, key)
 
     async def hgetall(self, name: str) -> dict:

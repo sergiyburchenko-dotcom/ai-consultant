@@ -1,22 +1,22 @@
 """Animation endpoints: REST + WebSocket streaming."""
-import asyncio
 import base64
+import contextlib
 import json
 import time
 import uuid
-from typing import AsyncGenerator, List, Optional
+from collections.abc import AsyncGenerator
 
 import numpy as np
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, WebSocket, status
-from fastapi.responses import JSONResponse, StreamingResponse
-
-from api.dependencies import get_pipeline, verify_internal_token
 from core.config import settings
-from core.exceptions import AnimationError, ValidationError
+from core.exceptions import AnimationError
 from core.logging import get_logger
-from schemas import AnimationRequest, AnimationResult, AnimationStreamChunk
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, WebSocket
+from fastapi.responses import StreamingResponse
+from schemas import AnimationRequest, AnimationResult
 from services.audio2video_pipeline import Audio2VideoPipeline
 from services.video_handler import VideoHandler
+
+from api.dependencies import get_pipeline, verify_internal_token
 
 router = APIRouter()
 logger = get_logger(__name__)
@@ -26,7 +26,7 @@ logger = get_logger(__name__)
 
 @router.post("/from-audio", response_model=AnimationResult)
 async def animate_from_audio(
-    avatar_id: Optional[str] = Form(None),
+    avatar_id: str | None = Form(None),
     fps: int = Form(25),
     resolution: str = Form("512x512"),
     enhance_lipsync: bool = Form(True),
@@ -61,7 +61,7 @@ async def animate_from_audio(
             enhance_lipsync=enhance_lipsync,
         )
     except AnimationError as e:
-        raise HTTPException(500, f"Animation failed: {str(e)}")
+        raise HTTPException(500, f"Animation failed: {e!s}") from e
 
     preview_frames = result["frames"][:3]
     preview_b64 = VideoHandler.frames_to_base64_stream(preview_frames, quality=70)
@@ -97,7 +97,7 @@ async def animate_from_audio_base64(
             audio_bytes, "audio.wav"
         )
     except Exception as e:
-        raise HTTPException(400, f"Invalid base64 audio: {str(e)}")
+        raise HTTPException(400, f"Invalid base64 audio: {e!s}") from e
 
     try:
         result = await pipeline.animate_from_audio(
@@ -109,7 +109,7 @@ async def animate_from_audio_base64(
             enhance_lipsync=request.enhance_lipsync,
         )
     except AnimationError as e:
-        raise HTTPException(500, f"Animation failed: {str(e)}")
+        raise HTTPException(500, f"Animation failed: {e!s}") from e
 
     return AnimationResult(
         job_id=uuid.uuid4().hex,
@@ -129,7 +129,7 @@ async def animate_from_audio_base64(
 
 @router.post("/from-audio/video")
 async def animate_to_video(
-    avatar_id: Optional[str] = Form(None),
+    avatar_id: str | None = Form(None),
     fps: int = Form(25),
     resolution: str = Form("512x512"),
     enhance_lipsync: bool = Form(True),
@@ -159,7 +159,6 @@ async def animate_to_video(
         audio_sample_rate=sample_rate,
     )
 
-    import os
     from fastapi.responses import FileResponse
 
     return FileResponse(
@@ -174,7 +173,7 @@ async def animate_to_video(
 
 @router.post("/stream")
 async def animate_stream(
-    avatar_id: Optional[str] = Form(None),
+    avatar_id: str | None = Form(None),
     fps: int = Form(25),
     resolution: str = Form("512x512"),
     chunk_size: int = Form(5),
@@ -297,15 +296,11 @@ async def animate_websocket(
 
     except Exception as e:
         logger.error("websocket_error", error=str(e))
-        try:
+        with contextlib.suppress(Exception):
             await websocket.send_json({"type": "error", "message": str(e)})
-        except Exception:
-            pass
     finally:
-        try:
+        with contextlib.suppress(Exception):
             await websocket.close()
-        except Exception:
-            pass
 
 
 async def _process_audio_ws(
@@ -318,7 +313,7 @@ async def _process_audio_ws(
     pipeline: Audio2VideoPipeline,
 ):
     """Process accumulated audio and stream frames via WebSocket + mediasoup."""
-    from api.endpoints.mediasoup import push_frame_to_mediasoup, _broadcasters
+    from api.endpoints.mediasoup import _broadcasters, push_frame_to_mediasoup
 
     # Convert PCM int16 → float32
     audio_int16 = np.frombuffer(audio_bytes, dtype=np.int16)
@@ -338,7 +333,7 @@ async def _process_audio_ws(
         frames_b64 = VideoHandler.frames_to_base64_stream(chunk["frames"], quality=70)
 
         # Push frames to mediasoup for WebRTC consumers
-        for frame_idx, frame in enumerate(chunk["frames"]):
+        for _frame_idx, frame in enumerate(chunk["frames"]):
             for session_id, broadcaster in list(_broadcasters.items()):
                 try:
                     if broadcaster.is_connected:
@@ -376,6 +371,7 @@ async def _decode_audio_bytes(audio_bytes: bytes, filename: str) -> tuple:
     """Decode audio file bytes to (np.ndarray, sample_rate)."""
     try:
         import io
+
         import soundfile as sf
 
         audio, sr = sf.read(io.BytesIO(audio_bytes), dtype="float32")
@@ -385,14 +381,15 @@ async def _decode_audio_bytes(audio_bytes: bytes, filename: str) -> tuple:
         return audio, sr
     except ImportError:
         try:
-            from pydub import AudioSegment
             import io
+
+            from pydub import AudioSegment
 
             seg = AudioSegment.from_file(io.BytesIO(audio_bytes))
             seg = seg.set_channels(1).set_frame_rate(16000)
             audio = np.array(seg.get_array_of_samples(), dtype=np.float32) / 32767.0
             return audio, 16000
         except Exception as e:
-            raise HTTPException(400, f"Cannot decode audio: {str(e)}")
+            raise HTTPException(400, f"Cannot decode audio: {e!s}") from e
     except Exception as e:
-        raise HTTPException(400, f"Cannot decode audio: {str(e)}")
+        raise HTTPException(400, f"Cannot decode audio: {e!s}") from e

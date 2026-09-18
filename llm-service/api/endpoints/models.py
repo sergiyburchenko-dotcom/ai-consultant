@@ -1,12 +1,11 @@
 """Health and model management endpoints."""
+
 import time
 from datetime import datetime
-from typing import List
-
-from fastapi import APIRouter, HTTPException
 
 from core.config import settings
 from core.logging import get_logger
+from fastapi import APIRouter, HTTPException
 from schemas import HealthResponse, ModelInfo, ModelList
 from services import ollama_client
 
@@ -19,7 +18,7 @@ def _parse_modified_at(value) -> int:
     if not value:
         return int(time.time())
     try:
-        if isinstance(value, (int, float)):
+        if isinstance(value, int | float):
             return int(value)
         return int(datetime.fromisoformat(str(value).replace("Z", "+00:00")).timestamp())
     except Exception:
@@ -70,7 +69,7 @@ async def list_models():
         return ModelList(data=models)
     except Exception as e:
         logger.error("list_models_failed", error=str(e))
-        raise HTTPException(status_code=503, detail=str(e))
+        raise HTTPException(status_code=503, detail=str(e)) from e
 
 
 @router.get("/v1/models/{model_id}", response_model=ModelInfo)
@@ -83,8 +82,8 @@ async def get_model(model_id: str):
             created=int(time.time()),
             details=info,
         )
-    except Exception as e:
-        raise HTTPException(status_code=404, detail=f"Model {model_id} not found")
+    except Exception:
+        raise HTTPException(status_code=404, detail=f"Model {model_id} not found") from None
 
 
 @router.delete("/v1/models/{model_id}")
@@ -99,14 +98,15 @@ async def delete_model(model_id: str):
 @router.post("/v1/models/{model_id}/pull")
 async def pull_model(model_id: str):
     """Pull a model from Ollama registry."""
-    from fastapi.responses import StreamingResponse
     import json
+
+    from fastapi.responses import StreamingResponse
 
     async def event_stream():
         try:
             async for progress in ollama_client.pull_model(model_id):
                 yield f"data: {json.dumps(progress)}\n\n"
-            yield "data: {\"status\": \"success\"}\n\n"
+            yield 'data: {"status": "success"}\n\n'
         except Exception as e:
             yield f"data: {json.dumps({'error': str(e)})}\n\n"
 

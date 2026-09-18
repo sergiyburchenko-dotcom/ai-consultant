@@ -1,8 +1,7 @@
 """LLM client (Ollama via OpenAI-compatible API)."""
-import asyncio
 import json
-import time
-from typing import Any, AsyncGenerator, Dict, List, Optional
+from collections.abc import AsyncGenerator
+from typing import Any
 
 import httpx
 
@@ -19,7 +18,7 @@ class LLMClient:
         self.base_url = settings.LLM_BASE_URL.rstrip("/")
         self.model = settings.LLM_MODEL
         self.timeout = settings.LLM_TIMEOUT
-        self._client: Optional[httpx.AsyncClient] = None
+        self._client: httpx.AsyncClient | None = None
 
     async def _get_client(self) -> httpx.AsyncClient:
         if self._client is None or self._client.is_closed:
@@ -37,12 +36,12 @@ class LLMClient:
 
     async def chat(
         self,
-        messages: List[Dict[str, str]],
-        model: Optional[str] = None,
-        temperature: Optional[float] = None,
-        max_tokens: Optional[int] = None,
-        tools: Optional[List[Dict[str, Any]]] = None,
-        tool_choice: Optional[str] = None,
+        messages: list[dict[str, str]],
+        model: str | None = None,
+        temperature: float | None = None,
+        max_tokens: int | None = None,
+        tools: list[dict[str, Any]] | None = None,
+        tool_choice: str | None = None,
         stream: bool = False,
         **kwargs,
     ):
@@ -67,12 +66,12 @@ class LLMClient:
 
     async def chat_stream(
         self,
-        messages: List[Dict[str, str]],
-        model: Optional[str] = None,
-        temperature: Optional[float] = None,
-        max_tokens: Optional[int] = None,
+        messages: list[dict[str, str]],
+        model: str | None = None,
+        temperature: float | None = None,
+        max_tokens: int | None = None,
         **kwargs,
-    ) -> AsyncGenerator[Dict[str, Any], None]:
+    ) -> AsyncGenerator[dict[str, Any], None]:
         """Streaming chat completion (yields delta dicts)."""
         payload = {
             "model": model or self.model,
@@ -99,7 +98,7 @@ class LLMClient:
                 except json.JSONDecodeError:
                     continue
 
-    async def complete(self, prompt: str, **kwargs) -> Dict[str, Any]:
+    async def complete(self, prompt: str, **kwargs) -> dict[str, Any]:
         """Text completion (legacy)."""
         client = await self._get_client()
         payload = {
@@ -112,7 +111,7 @@ class LLMClient:
         r.raise_for_status()
         return r.json()
 
-    async def embed(self, text: str) -> List[float]:
+    async def embed(self, text: str) -> list[float]:
         """Get embedding for text via OpenAI-compatible API."""
         try:
             client = await self._get_client()

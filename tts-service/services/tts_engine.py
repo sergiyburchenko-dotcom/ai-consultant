@@ -1,17 +1,13 @@
 """Silero TTS engine."""
 import hashlib
-import io
 import time
-from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 import numpy as np
 import torch
-
 from core.config import settings
 from core.exceptions import (
     ModelLoadError,
-    SpeakerNotFoundError,
     SynthesisError,
 )
 from core.logging import get_logger
@@ -42,8 +38,8 @@ class SileroTTS:
 
     def __init__(self):
         self.model = None
-        self.model_version: Optional[str] = None
-        self.device: Optional[str] = None
+        self.model_version: str | None = None
+        self.device: str | None = None
         self._loaded = False
 
     async def load(self) -> None:
@@ -93,17 +89,17 @@ class SileroTTS:
 
         except Exception as e:
             logger.error("silero_model_load_failed", error=str(e))
-            raise ModelLoadError(f"Failed to load Silero model: {str(e)}")
+            raise ModelLoadError(f"Failed to load Silero model: {e!s}") from e
 
     async def synthesize(
         self,
         text: str,
-        speaker: Optional[str] = None,
-        speed: Optional[float] = None,
-        sample_rate: Optional[int] = None,
+        speaker: str | None = None,
+        speed: float | None = None,
+        sample_rate: int | None = None,
         put_accent: bool = True,
         put_yo: bool = True,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """
         Synthesize text to audio.
 
@@ -208,14 +204,14 @@ class SileroTTS:
 
         except Exception as e:
             logger.error("synthesis_failed", error=str(e), text_length=len(text))
-            raise SynthesisError(f"Synthesis failed: {str(e)}")
+            raise SynthesisError(f"Synthesis failed: {e!s}") from e
 
     async def synthesize_stream(
         self,
         text: str,
-        speaker: Optional[str] = None,
-        speed: Optional[float] = None,
-        sample_rate: Optional[int] = None,
+        speaker: str | None = None,
+        speed: float | None = None,
+        sample_rate: int | None = None,
         chunk_size: int = 4096,
     ):
         """
@@ -258,11 +254,11 @@ class SileroTTS:
                 }
                 continue
 
-    def list_speakers(self) -> List[str]:
+    def list_speakers(self) -> list[str]:
         """List available speakers."""
         return list(self.SPEAKER_METADATA.keys())
 
-    def get_speaker_info(self, speaker_id: str) -> Optional[Dict]:
+    def get_speaker_info(self, speaker_id: str) -> dict | None:
         """Get speaker metadata."""
         return self.SPEAKER_METADATA.get(speaker_id)
 

@@ -1,8 +1,6 @@
 """Test tool framework."""
 import pytest
-import pytest_asyncio
-
-from agents.base.tools import Tool, ToolRegistry, tool
+from agents.base.tools import ToolRegistry, tool
 
 
 @pytest.mark.asyncio

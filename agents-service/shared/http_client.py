@@ -1,6 +1,6 @@
 """HTTP client for inter-service communication."""
 import asyncio
-from typing import Any, Dict, Optional
+from typing import Any
 
 import httpx
 
@@ -22,7 +22,7 @@ class HTTPClient:
         self.base_url = base_url.rstrip("/")
         self.timeout = timeout
         self.max_retries = max_retries
-        self._client: Optional[httpx.AsyncClient] = None
+        self._client: httpx.AsyncClient | None = None
 
     async def _get_client(self) -> httpx.AsyncClient:
         if self._client is None or self._client.is_closed:
@@ -41,28 +41,28 @@ class HTTPClient:
         if self._client and not self._client.is_closed:
             await self._client.aclose()
 
-    async def get(self, path: str, **kwargs) -> Dict[str, Any]:
+    async def get(self, path: str, **kwargs) -> dict[str, Any]:
         return await self._request("GET", path, **kwargs)
 
-    async def post(self, path: str, **kwargs) -> Dict[str, Any]:
+    async def post(self, path: str, **kwargs) -> dict[str, Any]:
         return await self._request("POST", path, **kwargs)
 
-    async def put(self, path: str, **kwargs) -> Dict[str, Any]:
+    async def put(self, path: str, **kwargs) -> dict[str, Any]:
         return await self._request("PUT", path, **kwargs)
 
-    async def delete(self, path: str, **kwargs) -> Dict[str, Any]:
+    async def delete(self, path: str, **kwargs) -> dict[str, Any]:
         return await self._request("DELETE", path, **kwargs)
 
     async def _request(
         self,
         method: str,
         path: str,
-        params: Optional[Dict[str, Any]] = None,
+        params: dict[str, Any] | None = None,
         json: Any = None,
-        headers: Optional[Dict[str, str]] = None,
-        timeout: Optional[float] = None,
+        headers: dict[str, str] | None = None,
+        timeout: float | None = None,
         **kwargs,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         last_exc = None
         for attempt in range(1, self.max_retries + 1):
             try:

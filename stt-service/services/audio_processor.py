@@ -1,13 +1,11 @@
 """Audio processing utilities: format conversion, resampling, VAD."""
 import io
-from typing import Tuple
 
 import numpy as np
-from pydub import AudioSegment
-
 from core.config import settings
 from core.exceptions import AudioProcessingError
 from core.logging import get_logger
+from pydub import AudioSegment
 
 logger = get_logger(__name__)
 
@@ -36,8 +34,8 @@ class AudioProcessor:
     @staticmethod
     def load_audio(
         audio_data: bytes,
-        target_sample_rate: int = None,
-    ) -> Tuple[np.ndarray, int]:
+        target_sample_rate: int | None = None,
+    ) -> tuple[np.ndarray, int]:
         """
         Load audio from bytes, convert to mono PCM, resample to target rate.
 
@@ -81,7 +79,7 @@ class AudioProcessor:
 
         except Exception as e:
             logger.error("audio_load_failed", error=str(e))
-            raise AudioProcessingError(f"Failed to load audio: {str(e)}")
+            raise AudioProcessingError(f"Failed to load audio: {e!s}") from e
 
     @staticmethod
     def to_wav(
@@ -108,17 +106,17 @@ class AudioProcessor:
 
         except Exception as e:
             logger.error("audio_to_wav_failed", error=str(e))
-            raise AudioProcessingError(f"Failed to convert to WAV: {str(e)}")
+            raise AudioProcessingError(f"Failed to convert to WAV: {e!s}") from e
 
     @staticmethod
-    def bytes_to_array(audio_data: bytes) -> Tuple[np.ndarray, int]:
+    def bytes_to_array(audio_data: bytes) -> tuple[np.ndarray, int]:
         """Quickly convert raw 16-bit PCM bytes to float32 numpy array."""
         try:
             audio_int16 = np.frombuffer(audio_data, dtype=np.int16)
             audio_float32 = audio_int16.astype(np.float32) / 32768.0
             return audio_float32, 16000  # Assume 16kHz for raw PCM
         except Exception as e:
-            raise AudioProcessingError(f"Failed to convert bytes: {str(e)}")
+            raise AudioProcessingError(f"Failed to convert bytes: {e!s}") from e
 
     @staticmethod
     def get_duration(audio_data: np.ndarray, sample_rate: int) -> float:

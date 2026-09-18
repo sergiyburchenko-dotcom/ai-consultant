@@ -1,20 +1,18 @@
 """
 TTS Service - Text-to-Speech using Silero
 """
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from typing import AsyncIterator
-
-from fastapi import FastAPI, Request
-from fastapi.exceptions import RequestValidationError
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.responses import JSONResponse, PlainTextResponse
-from fastapi.exceptions import HTTPException as FastAPIHTTPException
 
 from api.endpoints import synthesize
 from core.config import settings
 from core.exceptions import AppException
-from core.logging import setup_logging, get_logger
+from core.logging import get_logger, setup_logging
+from fastapi import FastAPI, Request
+from fastapi.exceptions import HTTPException as FastAPIHTTPException, RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
+from fastapi.responses import JSONResponse, PlainTextResponse
 from services import tts_engine
 
 # Setup

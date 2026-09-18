@@ -1,17 +1,13 @@
 """HTTP client base class."""
-import asyncio
-from typing import Any, Dict, Optional
 
 import httpx
+from core.logging import get_logger
 from tenacity import (
     retry,
     retry_if_exception_type,
     stop_after_attempt,
     wait_exponential,
 )
-
-from core.config import settings
-from core.logging import get_logger
 
 logger = get_logger(__name__)
 
@@ -24,13 +20,13 @@ class BaseHTTPClient:
         base_url: str,
         timeout: float = 30.0,
         max_retries: int = 3,
-        headers: Optional[Dict[str, str]] = None,
+        headers: dict[str, str] | None = None,
     ):
         self.base_url = base_url.rstrip("/")
         self.timeout = timeout
         self.max_retries = max_retries
         self.headers = headers or {}
-        self._client: Optional[httpx.AsyncClient] = None
+        self._client: httpx.AsyncClient | None = None
 
     async def __aenter__(self):
         await self.connect()

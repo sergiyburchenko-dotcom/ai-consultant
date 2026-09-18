@@ -1,22 +1,17 @@
 """TTS endpoints: synthesize REST + streaming."""
 import base64
 import json
-import time
-from typing import Literal, Optional
-
-import numpy as np
-from fastapi import APIRouter, HTTPException, Query
-from fastapi.responses import Response, StreamingResponse
-from pydantic import BaseModel, Field
+from typing import Literal
 
 from core.config import settings
 from core.exceptions import (
-    AudioProcessingError,
-    SpeakerNotFoundError,
     SynthesisError,
     ValidationError,
 )
 from core.logging import get_logger
+from fastapi import APIRouter, HTTPException, Query
+from fastapi.responses import Response, StreamingResponse
+from pydantic import BaseModel, Field
 from schemas import (
     SpeakerInfo,
     SpeakersResponse,
@@ -177,12 +172,12 @@ async def synthesize_json(request: SynthesisRequest):
         )
 
     except SynthesisError as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=str(e)) from e
     except ValidationError as e:
-        raise HTTPException(status_code=422, detail=str(e))
+        raise HTTPException(status_code=422, detail=str(e)) from e
     except Exception as e:
         logger.error("synthesize_endpoint_failed", error=str(e))
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=str(e)) from e
 
 
 # ===========================
@@ -191,8 +186,8 @@ async def synthesize_json(request: SynthesisRequest):
 @router.post("/v1/tts/binary")
 async def synthesize_binary(
     text: str = Query(..., min_length=1, max_length=5000),
-    speaker: Optional[str] = None,
-    speed: Optional[float] = Query(None, ge=0.5, le=2.0),
+    speaker: str | None = None,
+    speed: float | None = Query(None, ge=0.5, le=2.0),
     sample_rate: int = Query(None),
     format: Literal["wav", "mp3", "opus", "pcm"] = "wav",
 ):
@@ -235,7 +230,7 @@ async def synthesize_binary(
 
     except Exception as e:
         logger.error("synthesize_binary_failed", error=str(e))
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=str(e)) from e
 
 
 # ===========================
@@ -244,8 +239,8 @@ async def synthesize_binary(
 @router.post("/v1/tts/stream")
 async def synthesize_stream(
     text: str = Query(..., min_length=1, max_length=5000),
-    speaker: Optional[str] = None,
-    speed: Optional[float] = Query(None, ge=0.5, le=2.0),
+    speaker: str | None = None,
+    speed: float | None = Query(None, ge=0.5, le=2.0),
     sample_rate: int = Query(None),
     format: Literal["wav", "mp3", "opus", "pcm"] = "wav",
 ):

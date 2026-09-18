@@ -1,7 +1,6 @@
 """Structured logging for agents."""
 import logging
 import sys
-from typing import Any, Dict
 
 import structlog
 
@@ -39,5 +38,5 @@ def configure_logging(level: str = "INFO", fmt: str = "json") -> None:
     logging.getLogger("urllib3").setLevel(logging.WARNING)
 
 
-def get_logger(name: str = None) -> structlog.stdlib.BoundLogger:
+def get_logger(name: str | None = None) -> structlog.stdlib.BoundLogger:
     return structlog.get_logger(name)

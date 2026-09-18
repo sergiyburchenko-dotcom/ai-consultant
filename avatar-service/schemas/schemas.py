@@ -1,5 +1,4 @@
 """Pydantic schemas for avatar-service API."""
-from typing import List, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -18,11 +17,11 @@ class AnimationRequest(BaseSchema):
     """Request to animate an avatar from audio."""
 
     audio_base64: str = Field(..., description="Base64-encoded audio data (WAV/MP3)")
-    avatar_id: Optional[str] = Field(default=None, description="Avatar ID (uses default if None)")
+    avatar_id: str | None = Field(default=None, description="Avatar ID (uses default if None)")
     fps: int = Field(default=25, ge=1, le=60, description="Output video FPS")
     resolution: str = Field(default="512x512", description="Output resolution WxH")
     enhance_lipsync: bool = Field(default=True, description="Apply Wav2Lip enhancement")
-    callback_url: Optional[str] = Field(default=None, description="Optional webhook for async result")
+    callback_url: str | None = Field(default=None, description="Optional webhook for async result")
 
 
 class AnimationResult(BaseSchema):
@@ -37,8 +36,8 @@ class AnimationResult(BaseSchema):
     resolution: str
     processing_time: float
     rtf: float
-    video_url: Optional[str] = None
-    preview_frames_base64: List[str] = Field(default_factory=list)
+    video_url: str | None = None
+    preview_frames_base64: list[str] = Field(default_factory=list)
 
 
 class AnimationStreamChunk(BaseSchema):
@@ -56,7 +55,7 @@ class AvatarCreate(BaseSchema):
 
     name: str = Field(..., min_length=1, max_length=100)
     image_base64: str = Field(..., description="Base64-encoded avatar image")
-    description: Optional[str] = None
+    description: str | None = None
 
 
 class AvatarInfo(BaseSchema):
@@ -66,14 +65,14 @@ class AvatarInfo(BaseSchema):
     name: str
     image_url: str
     is_default: bool = False
-    description: Optional[str] = None
-    created_at: Optional[str] = None
+    description: str | None = None
+    created_at: str | None = None
 
 
 class AvatarList(BaseSchema):
     """List of avatars."""
 
-    avatars: List[AvatarInfo]
+    avatars: list[AvatarInfo]
     total: int
 
 
@@ -82,7 +81,7 @@ class WebRTCOffer(BaseSchema):
 
     sdp: str
     type: str
-    avatar_id: Optional[str] = None
+    avatar_id: str | None = None
 
 
 class WebRTCAnswer(BaseSchema):
@@ -97,9 +96,9 @@ class WebRTCIceCandidate(BaseSchema):
     """WebRTC ICE candidate."""
 
     candidate: str
-    sdpMid: Optional[str] = None
-    sdpMLineIndex: Optional[int] = None
-    usernameFragment: Optional[str] = None
+    sdpMid: str | None = None
+    sdpMLineIndex: int | None = None
+    usernameFragment: str | None = None
 
 
 class VRMAvatarInfo(BaseSchema):
@@ -107,17 +106,17 @@ class VRMAvatarInfo(BaseSchema):
 
     id: str
     name: str
-    description: Optional[str] = None
+    description: str | None = None
     filename: str
     size_bytes: int
-    created_at: Optional[str] = None
-    preview_url: Optional[str] = None
+    created_at: str | None = None
+    preview_url: str | None = None
 
 
 class VRMAvatarList(BaseSchema):
     """List of VRM avatars."""
 
-    avatars: List[VRMAvatarInfo]
+    avatars: list[VRMAvatarInfo]
     total: int
 
 
@@ -126,8 +125,8 @@ class VRMUploadResponse(BaseSchema):
 
     id: str
     name: str
-    description: Optional[str] = None
+    description: str | None = None
     filename: str
     size_bytes: int
-    created_at: Optional[str] = None
-    preview_url: Optional[str] = None
+    created_at: str | None = None
+    preview_url: str | None = None

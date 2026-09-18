@@ -1,14 +1,15 @@
 """Audio2Video pipeline: orchestrate STT-free full pipeline from audio to frames."""
 import asyncio
+import contextlib
 import os
 import time
-from typing import Any, AsyncGenerator, Dict, Optional
+from collections.abc import AsyncGenerator
+from typing import Any
 
 import numpy as np
-
 from core.config import settings
-from core.exceptions import AnimationError
 from core.logging import get_logger
+
 from services.avatar_manager import avatar_manager
 from services.liveportrait_wrapper import liveportrait
 from services.video_handler import VideoHandler
@@ -45,11 +46,11 @@ class Audio2VideoPipeline:
         self,
         audio: np.ndarray,
         sample_rate: int,
-        avatar_id: Optional[str] = None,
+        avatar_id: str | None = None,
         fps: int = 25,
         resolution: str = "512x512",
         enhance_lipsync: bool = True,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """
         Generate animated frames from audio waveform.
 
@@ -126,11 +127,11 @@ class Audio2VideoPipeline:
         self,
         audio: np.ndarray,
         sample_rate: int,
-        avatar_id: Optional[str] = None,
+        avatar_id: str | None = None,
         fps: int = 25,
         resolution: str = "512x512",
         chunk_size: int = 5,
-    ) -> AsyncGenerator[Dict[str, Any], None]:
+    ) -> AsyncGenerator[dict[str, Any], None]:
         """
         Stream animated frames as they are generated (chunks of N frames).
 
@@ -159,7 +160,7 @@ class Audio2VideoPipeline:
 
         while chunk_start < total_frames:
             chunk_end = min(chunk_start + chunk_size, total_frames)
-            chunk_frames = chunk_end - chunk_start
+            chunk_end - chunk_start
 
             # Audio segment for this chunk
             seg_start_sample = int(chunk_start * sample_rate / fps)
@@ -194,7 +195,7 @@ class Audio2VideoPipeline:
         frames: np.ndarray,
         fps: int = 25,
         quality: int = 75,
-    ) -> AsyncGenerator[Dict[str, Any], None]:
+    ) -> AsyncGenerator[dict[str, Any], None]:
         """Convert frames to JPEG bytes for streaming."""
         for i, frame in enumerate(frames):
             jpeg_bytes = await asyncio.to_thread(
@@ -211,8 +212,8 @@ class Audio2VideoPipeline:
         self,
         frames: np.ndarray,
         fps: int,
-        output_path: Optional[str] = None,
-        audio: Optional[np.ndarray] = None,
+        output_path: str | None = None,
+        audio: np.ndarray | None = None,
         audio_sample_rate: int = 16000,
     ) -> str:
         """Encode frames to MP4 video (optionally with audio)."""
@@ -231,10 +232,8 @@ class Audio2VideoPipeline:
             )
         finally:
             if audio_path and os.path.exists(audio_path):
-                try:
+                with contextlib.suppress(OSError):
                     os.unlink(audio_path)
-                except OSError:
-                    pass
 
     @staticmethod
     async def _resample_audio(

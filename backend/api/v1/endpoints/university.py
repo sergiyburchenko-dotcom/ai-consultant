@@ -1,17 +1,12 @@
 """University, Faculty, Specialty endpoints."""
-from typing import List, Optional
+
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
-
 from db.database import get_db
-from db.models.admission_rule import AdmissionRule
 from db.models.faculty import Faculty
 from db.models.specialty import Specialty
 from db.models.university import University
+from fastapi import APIRouter, Depends, Query
 from schemas.base import PaginatedResponse
 from schemas.university import (
     AdmissionRuleResponse,
@@ -20,6 +15,9 @@ from schemas.university import (
     SpecialtyResponse,
     UniversityResponse,
 )
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 router = APIRouter(prefix="/universities", tags=["university"])
 
@@ -31,7 +29,7 @@ router = APIRouter(prefix="/universities", tags=["university"])
 async def list_universities(
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
-    is_active: Optional[bool] = None,
+    is_active: bool | None = None,
     db: AsyncSession = Depends(get_db),
 ) -> PaginatedResponse[UniversityResponse]:
     """List all universities."""
@@ -44,6 +42,7 @@ async def list_universities(
 
     # Total
     from sqlalchemy import func
+
     total = await db.scalar(select(func.count()).select_from(count_query.subquery()))
 
     # Paginate
@@ -75,6 +74,7 @@ async def get_university(
 
     if not uni:
         from core.exceptions import NotFoundError
+
         raise NotFoundError(f"University {university_id} not found")
 
     return UniversityResponse.model_validate(uni)
@@ -83,16 +83,16 @@ async def get_university(
 # ===========================
 # Faculties
 # ===========================
-@router.get("/{university_id}/faculties", response_model=List[FacultyResponse])
+@router.get("/{university_id}/faculties", response_model=list[FacultyResponse])
 async def list_faculties(
     university_id: UUID,
     db: AsyncSession = Depends(get_db),
-) -> List[FacultyResponse]:
+) -> list[FacultyResponse]:
     """List faculties for a university."""
     result = await db.execute(
         select(Faculty)
         .where(Faculty.university_id == university_id)
-        .where(Faculty.is_active == True)
+        .where(Faculty.is_active is True)
         .order_by(Faculty.name)
     )
     faculties = result.scalars().all()
@@ -104,19 +104,19 @@ async def list_faculties(
 # ===========================
 @router.get(
     "/{university_id}/specialties",
-    response_model=List[SpecialtyDetail],
+    response_model=list[SpecialtyDetail],
 )
 async def list_specialties(
     university_id: UUID,
-    faculty_id: Optional[UUID] = None,
+    faculty_id: UUID | None = None,
     db: AsyncSession = Depends(get_db),
-) -> List[SpecialtyDetail]:
+) -> list[SpecialtyDetail]:
     """List specialties for a university (optionally filtered by faculty)."""
     query = (
         select(Specialty)
         .join(Faculty, Faculty.id == Specialty.faculty_id)
         .where(Faculty.university_id == university_id)
-        .where(Specialty.is_active == True)
+        .where(Specialty.is_active is True)
         .options(
             selectinload(Specialty.faculty),
             selectinload(Specialty.admission_rules),
@@ -135,10 +135,7 @@ async def list_specialties(
         SpecialtyDetail(
             **SpecialtyResponse.model_validate(s).model_dump(),
             faculty=FacultyResponse.model_validate(s.faculty) if s.faculty else None,
-            admission_rules=[
-                AdmissionRuleResponse.model_validate(r)
-                for r in s.admission_rules
-            ],
+            admission_rules=[AdmissionRuleResponse.model_validate(r) for r in s.admission_rules],
         )
         for s in specialties
     ]
@@ -162,13 +159,11 @@ async def get_specialty(
 
     if not spec:
         from core.exceptions import NotFoundError
+
         raise NotFoundError(f"Specialty {specialty_id} not found")
 
     return SpecialtyDetail(
         **SpecialtyResponse.model_validate(spec).model_dump(),
         faculty=FacultyResponse.model_validate(spec.faculty) if spec.faculty else None,
-        admission_rules=[
-            AdmissionRuleResponse.model_validate(r)
-            for r in spec.admission_rules
-        ],
+        admission_rules=[AdmissionRuleResponse.model_validate(r) for r in spec.admission_rules],
     )

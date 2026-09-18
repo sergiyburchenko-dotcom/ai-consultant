@@ -10,8 +10,8 @@ from .schemas import (
     VRMAvatarList,
     VRMUploadResponse,
     WebRTCAnswer,
-    WebRTCOffer,
     WebRTCIceCandidate,
+    WebRTCOffer,
 )
 
 __all__ = [

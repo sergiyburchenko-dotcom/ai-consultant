@@ -4,10 +4,11 @@ Uses aiortc with a proper VideoStreamTrack subclass that yields
 JPEG frames from an async queue via recv().
 """
 import asyncio
+import contextlib
 import fractions
 import time
 import uuid
-from typing import Any, Dict, Optional, Tuple
+from typing import Any
 
 from core.config import settings
 from core.logging import get_logger
@@ -16,12 +17,14 @@ logger = get_logger(__name__)
 
 _aiortc = None
 _av = None
+_bg_tasks: set = set()
 
 
 def _get_aiortc():
     global _aiortc
     if _aiortc is None:
         import aiortc as _mod
+
         # Monkey-patch and_direction in rtcpeerconnection to handle None values gracefully
         from aiortc import rtcpeerconnection as _rpc
         _orig_and_direction = _rpc.and_direction
@@ -55,10 +58,8 @@ class FrameQueue:
         try:
             self._queue.put_nowait(item)
         except asyncio.QueueFull:
-            try:
+            with contextlib.suppress(asyncio.QueueEmpty):
                 self._queue.get_nowait()
-            except asyncio.QueueEmpty:
-                pass
             self._queue.put_nowait(item)
 
     async def get(self, timeout: float = 5.0):
@@ -66,10 +67,8 @@ class FrameQueue:
 
     def close(self):
         self._closed = True
-        try:
+        with contextlib.suppress(asyncio.QueueFull):
             self._queue.put_nowait(None)
-        except asyncio.QueueFull:
-            pass
 
 
 class PushVideoStreamTrack:
@@ -87,7 +86,7 @@ class PushVideoStreamTrack:
         self._fps = fps
         self._frame_queue = FrameQueue()
         self._ended = False
-        self._listeners: Dict[str, list] = {}
+        self._listeners: dict[str, list] = {}
         # aiortc timing state
         self._started = False
         self._start_time: float = 0
@@ -98,7 +97,7 @@ class PushVideoStreamTrack:
         return self._id
 
     @property
-    def readyState(self) -> str:
+    def readyState(self) -> str:  # noqa: N802 - mirrors WebRTC MediaStreamTrack API
         return "ended" if self._ended else "live"
 
     def on(self, event: str, listener) -> None:
@@ -108,17 +107,15 @@ class PushVideoStreamTrack:
 
     def remove_listener(self, event: str, listener) -> None:
         if event in self._listeners:
-            self._listeners[event] = [l for l in self._listeners[event] if l is not listener]
+            self._listeners[event] = [kept for kept in self._listeners[event] if kept is not listener]
 
     def remove_all_listeners(self) -> None:
         self._listeners.clear()
 
     def emit(self, event: str) -> None:
         for listener in list(self._listeners.get(event, [])):
-            try:
+            with contextlib.suppress(Exception):
                 listener()
-            except Exception:
-                pass
 
     def stop(self) -> None:
         if not self._ended:
@@ -144,7 +141,7 @@ class PeerSession:
         self.audio_bytes_pushed = 0
         self.is_active = True
         self.pc = None
-        self.video_track: Optional[PushVideoStreamTrack] = None
+        self.video_track: PushVideoStreamTrack | None = None
         self._pending_candidates: list = []
         self._out_candidates: list = []
 
@@ -153,9 +150,9 @@ class WebRTCStreamer:
     """Manages WebRTC peer connections for avatar video streaming."""
 
     def __init__(self):
-        self.peers: Dict[str, PeerSession] = {}
+        self.peers: dict[str, PeerSession] = {}
         self._initialized = False
-        self._cleanup_task: Optional[asyncio.Task] = None
+        self._cleanup_task: asyncio.Task | None = None
 
     async def initialize(self) -> None:
         if self._initialized:
@@ -170,9 +167,9 @@ class WebRTCStreamer:
 
     async def create_peer(
         self,
-        avatar_id: Optional[str] = None,
-        session_id: Optional[str] = None,
-    ) -> Dict[str, Any]:
+        avatar_id: str | None = None,
+        session_id: str | None = None,
+    ) -> dict[str, Any]:
         if not self._initialized:
             await self.initialize()
 
@@ -210,7 +207,9 @@ class WebRTCStreamer:
                 if state in ("failed", "closed", "disconnected"):
                     peer.is_active = False
                 if state in ("failed", "closed"):
-                    asyncio.create_task(self.close_peer(sid))
+                    _ct = asyncio.create_task(self.close_peer(sid))
+                    _bg_tasks.add(_ct)
+                    _ct.add_done_callback(_bg_tasks.discard)
 
             @pc.on("icecandidate")
             async def on_icecandidate(candidate):
@@ -239,7 +238,7 @@ class WebRTCStreamer:
         session_id: str,
         sdp: str,
         sdp_type: str = "offer",
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         if session_id not in self.peers:
             raise ValueError(f"Peer {session_id} not found")
 
@@ -333,7 +332,7 @@ class WebRTCStreamer:
     async def add_ice_candidate(
         self,
         session_id: str,
-        candidate: Dict[str, Any],
+        candidate: dict[str, Any],
     ) -> list:
         if session_id not in self.peers:
             raise ValueError(f"Peer {session_id} not found")
@@ -409,10 +408,8 @@ class WebRTCStreamer:
             if peer.video_track:
                 peer.video_track.stop()
             if peer.pc:
-                try:
+                with contextlib.suppress(Exception):
                     await peer.pc.close()
-                except Exception:
-                    pass
             logger.info(
                 "webrtc_peer_closed",
                 session_id=session_id,
@@ -420,7 +417,7 @@ class WebRTCStreamer:
                 audio_bytes=peer.audio_bytes_pushed,
             )
 
-    def get_stats(self, session_id: str) -> Dict[str, Any]:
+    def get_stats(self, session_id: str) -> dict[str, Any]:
         if session_id not in self.peers:
             return {}
         peer = self.peers[session_id]
@@ -578,10 +575,8 @@ class WebRTCStreamer:
         self._initialized = False
         if self._cleanup_task:
             self._cleanup_task.cancel()
-            try:
+            with contextlib.suppress(asyncio.CancelledError):
                 await self._cleanup_task
-            except asyncio.CancelledError:
-                pass
         for sid in list(self.peers.keys()):
             await self.close_peer(sid)
         logger.info("webrtc_shutdown")
@@ -599,8 +594,8 @@ def _wrap_push_track(push_track: PushVideoStreamTrack):
     av = _get_av()
     from aiortc.mediastreams import MediaStreamError
 
-    VIDEO_CLOCK_RATE = 90000
-    VIDEO_PTIME = 1 / push_track._fps
+    video_clock_rate = 90000
+    video_ptime = 1 / push_track._fps
 
     class WrappedVideoTrack(aiortc.VideoStreamTrack):
         """aiortc-compatible track that yields frames from PushVideoStreamTrack's queue."""
@@ -617,8 +612,8 @@ def _wrap_push_track(push_track: PushVideoStreamTrack):
                 raise MediaStreamError
 
             if self._ts_started:
-                self._ts_current += int(VIDEO_PTIME * VIDEO_CLOCK_RATE)
-                wait = self._ts_start_time + (self._ts_current / VIDEO_CLOCK_RATE) - time.time()
+                self._ts_current += int(video_ptime * video_clock_rate)
+                wait = self._ts_start_time + (self._ts_current / video_clock_rate) - time.time()
                 if wait > 0:
                     await asyncio.sleep(wait)
             else:
@@ -626,7 +621,7 @@ def _wrap_push_track(push_track: PushVideoStreamTrack):
                 self._ts_current = 0
                 self._ts_started = True
 
-            return self._ts_current, fractions.Fraction(1, VIDEO_CLOCK_RATE)
+            return self._ts_current, fractions.Fraction(1, video_clock_rate)
 
         async def recv(self):
             pts, time_base = await self.next_timestamp()
@@ -647,6 +642,7 @@ def _wrap_push_track(push_track: PushVideoStreamTrack):
 
                 try:
                     from io import BytesIO
+
                     import numpy as np
                     from PIL import Image
 

@@ -1,5 +1,4 @@
 """Orchestrator main entry point."""
-import asyncio
 import os
 import sys
 from contextlib import asynccontextmanager
@@ -83,8 +82,8 @@ def create_app() -> FastAPI:
     @server.app.post("/orchestrate", tags=["orchestration"])
     async def orchestrate(request: dict):
         """Direct orchestration endpoint (non-A2A)."""
-        from shared.a2a.message import A2AMessage
         from agents.base.agent import AgentContext
+        from shared.a2a.message import A2AMessage
 
         message_text = request.get("message", "")
         session_id = request.get("session_id")

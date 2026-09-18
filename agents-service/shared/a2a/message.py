@@ -1,6 +1,6 @@
 """A2A message types."""
 from enum import Enum
-from typing import Any, Dict, List, Optional, Union
+from typing import Any
 
 from pydantic import BaseModel, Field
 
@@ -14,33 +14,33 @@ class Role(str, Enum):
 class TextPart(BaseModel):
     type: str = "text"
     text: str
-    metadata: Dict[str, Any] = Field(default_factory=dict)
+    metadata: dict[str, Any] = Field(default_factory=dict)
 
 
 class DataPart(BaseModel):
     type: str = "data"
-    data: Dict[str, Any]
-    metadata: Dict[str, Any] = Field(default_factory=dict)
+    data: dict[str, Any]
+    metadata: dict[str, Any] = Field(default_factory=dict)
 
 
 class FilePart(BaseModel):
     type: str = "file"
-    file: Dict[str, Any]  # {name, mimeType, bytes (base64) or uri}
-    metadata: Dict[str, Any] = Field(default_factory=dict)
+    file: dict[str, Any]  # {name, mimeType, bytes (base64) or uri}
+    metadata: dict[str, Any] = Field(default_factory=dict)
 
 
-MessagePart = Union[TextPart, DataPart, FilePart]
+MessagePart = TextPart | DataPart | FilePart
 
 
 class A2AMessage(BaseModel):
     """A2A message in conversation."""
 
     role: Role
-    parts: List[MessagePart]
-    metadata: Dict[str, Any] = Field(default_factory=dict)
+    parts: list[MessagePart]
+    metadata: dict[str, Any] = Field(default_factory=dict)
 
     @classmethod
-    def user_text(cls, text: str, metadata: Optional[dict] = None) -> "A2AMessage":
+    def user_text(cls, text: str, metadata: dict | None = None) -> "A2AMessage":
         return cls(
             role=Role.USER,
             parts=[TextPart(text=text)],
@@ -48,7 +48,7 @@ class A2AMessage(BaseModel):
         )
 
     @classmethod
-    def agent_text(cls, text: str, metadata: Optional[dict] = None) -> "A2AMessage":
+    def agent_text(cls, text: str, metadata: dict | None = None) -> "A2AMessage":
         return cls(
             role=Role.AGENT,
             parts=[TextPart(text=text)],

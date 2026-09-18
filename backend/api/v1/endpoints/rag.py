@@ -1,11 +1,11 @@
 """RAG query endpoint — search knowledge base."""
-from typing import Any, Dict, List, Optional
+
+from typing import Any
 
 import httpx
+from core.config import settings
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
-
-from core.config import settings
 
 router = APIRouter()
 
@@ -21,24 +21,24 @@ COLLECTIONS = {
 class RAGQueryRequest(BaseModel):
     question: str = Field(..., min_length=1, max_length=2000)
     top_k: int = Field(5, ge=1, le=20)
-    domain: Optional[str] = Field(None, description="Specific domain to search, or None for all")
+    domain: str | None = Field(None, description="Specific domain to search, or None for all")
 
 
 class RAGResult(BaseModel):
     id: str
     text: str
-    metadata: Dict[str, Any]
+    metadata: dict[str, Any]
     score: float
     collection: str
 
 
 class RAGQueryResponse(BaseModel):
     question: str
-    results: List[RAGResult]
+    results: list[RAGResult]
     total: int
 
 
-async def _embed_text(text: str) -> List[float]:
+async def _embed_text(text: str) -> list[float]:
     """Embed text using the LLM service's embedding endpoint."""
     async with httpx.AsyncClient(timeout=30.0) as client:
         resp = await client.post(
@@ -51,9 +51,9 @@ async def _embed_text(text: str) -> List[float]:
 
 async def _query_collection(
     collection_name: str,
-    embedding: List[float],
+    embedding: list[float],
     top_k: int,
-) -> List[Dict[str, Any]]:
+) -> list[dict[str, Any]]:
     """Query a single ChromaDB collection."""
     chroma_url = f"http://{settings.CHROMA_HOST}:{settings.CHROMA_PORT}"
 
@@ -85,7 +85,7 @@ async def rag_query(req: RAGQueryRequest):
     try:
         embedding = await _embed_text(req.question)
     except Exception as e:
-        raise HTTPException(status_code=502, detail=f"Embedding service error: {e}")
+        raise HTTPException(status_code=502, detail=f"Embedding service error: {e}") from e
 
     collections_to_search = []
     if req.domain and req.domain in COLLECTIONS:
@@ -93,9 +93,9 @@ async def rag_query(req: RAGQueryRequest):
     else:
         collections_to_search = list(COLLECTIONS.items())
 
-    all_results: List[RAGResult] = []
+    all_results: list[RAGResult] = []
 
-    for domain, col_name in collections_to_search:
+    for _domain, col_name in collections_to_search:
         try:
             data = await _query_collection(col_name, embedding, req.top_k)
             documents = data.get("documents", [[]])[0]
@@ -108,13 +108,15 @@ async def rag_query(req: RAGQueryRequest):
                 # L2 distance with unnormalized vectors can be large.
                 # Use inverse distance: score = 1 / (1 + distance)
                 score = 1.0 / (1.0 + distance)
-                all_results.append(RAGResult(
-                    id=ids[i] if i < len(ids) else str(i),
-                    text=doc,
-                    metadata=metadatas[i] if i < len(metadatas) else {},
-                    score=round(score, 6),
-                    collection=col_name,
-                ))
+                all_results.append(
+                    RAGResult(
+                        id=ids[i] if i < len(ids) else str(i),
+                        text=doc,
+                        metadata=metadatas[i] if i < len(metadatas) else {},
+                        score=round(score, 6),
+                        collection=col_name,
+                    )
+                )
         except Exception:
             continue
 

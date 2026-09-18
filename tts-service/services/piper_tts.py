@@ -1,13 +1,9 @@
 """Piper TTS engine for high-quality Ukrainian female voice."""
-import io
-import os
 import time
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any
 
 import numpy as np
-import soundfile as sf
-
 from core.logging import get_logger
 
 logger = get_logger(__name__)
@@ -19,7 +15,7 @@ PIPER_MODELS_DIR = Path("/app/models/piper")
 class PiperTTS:
     """
     Piper TTS wrapper for ONNX-based neural speech synthesis.
-    
+
     Uses Piper's ONNX models directly via onnxruntime for fast CPU inference.
     Supports Ukrainian female voice (Lada).
     """
@@ -36,7 +32,7 @@ class PiperTTS:
     }
 
     def __init__(self):
-        self._voices: Dict[str, Any] = {}
+        self._voices: dict[str, Any] = {}
         self._loaded = False
 
     async def load(self) -> None:
@@ -93,7 +89,7 @@ class PiperTTS:
         text: str,
         voice: str = "lada",
         speed: float = 1.0,
-    ) -> Optional[Dict[str, Any]]:
+    ) -> dict[str, Any] | None:
         """
         Synthesize text to audio using Piper TTS.
 

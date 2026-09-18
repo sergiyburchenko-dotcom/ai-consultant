@@ -1,8 +1,8 @@
 """JSON-RPC 2.0 protocol for A2A."""
 from enum import IntEnum
-from typing import Any, Dict, Optional
+from typing import Any
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
 
 class JSONRPCErrorCode(IntEnum):
@@ -33,14 +33,14 @@ class JSONRPCRequest(BaseModel):
     jsonrpc: str = "2.0"
     id: Any
     method: str
-    params: Optional[Dict[str, Any]] = None
+    params: dict[str, Any] | None = None
 
 
 class JSONRPCResponse(BaseModel):
     jsonrpc: str = "2.0"
     id: Any
-    result: Optional[Any] = None
-    error: Optional[JSONRPCError] = None
+    result: Any | None = None
+    error: JSONRPCError | None = None
 
     @classmethod
     def success(cls, id: Any, result: Any) -> "JSONRPCResponse":

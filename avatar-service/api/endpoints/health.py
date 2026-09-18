@@ -2,10 +2,9 @@
 import time
 
 import psutil
-from fastapi import APIRouter, Request
-
 from core.config import settings
 from core.logging import get_logger
+from fastapi import APIRouter, Request
 
 router = APIRouter()
 logger = get_logger(__name__)

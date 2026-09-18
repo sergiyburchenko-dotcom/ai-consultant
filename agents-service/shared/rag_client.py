@@ -1,6 +1,6 @@
 """RAG client (ChromaDB + BGE-M3 embeddings)."""
 import uuid
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 import httpx
 
@@ -19,7 +19,7 @@ class RAGClient:
         self.collection = collection_name
         self.top_k = settings.RAG_TOP_K
         self.score_threshold = settings.RAG_SCORE_THRESHOLD
-        self._client: Optional[httpx.AsyncClient] = None
+        self._client: httpx.AsyncClient | None = None
 
     async def _get_client(self) -> httpx.AsyncClient:
         if self._client is None or self._client.is_closed:
@@ -49,10 +49,10 @@ class RAGClient:
     async def query(
         self,
         question: str,
-        top_k: Optional[int] = None,
-        where: Optional[Dict[str, Any]] = None,
-        include: Optional[List[str]] = None,
-    ) -> List[Dict[str, Any]]:
+        top_k: int | None = None,
+        where: dict[str, Any] | None = None,
+        include: list[str] | None = None,
+    ) -> list[dict[str, Any]]:
         """
         Query knowledge base for relevant documents.
 
@@ -129,10 +129,10 @@ class RAGClient:
 
     async def add_documents(
         self,
-        texts: List[str],
-        metadatas: Optional[List[Dict[str, Any]]] = None,
-        ids: Optional[List[str]] = None,
-    ) -> List[str]:
+        texts: list[str],
+        metadatas: list[dict[str, Any]] | None = None,
+        ids: list[str] | None = None,
+    ) -> list[str]:
         """Add documents to knowledge base."""
         if not texts:
             return []
@@ -178,7 +178,7 @@ class MultiCollectionRAG:
     }
 
     def __init__(self):
-        self._clients: Dict[str, RAGClient] = {}
+        self._clients: dict[str, RAGClient] = {}
 
     def get(self, domain: str) -> RAGClient:
         """Get RAG client for domain."""
@@ -190,9 +190,9 @@ class MultiCollectionRAG:
     async def query_all(
         self,
         question: str,
-        domains: Optional[List[str]] = None,
+        domains: list[str] | None = None,
         top_k_per_domain: int = 3,
-    ) -> List[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         """Query multiple collections and merge results."""
         import asyncio
 
@@ -201,7 +201,7 @@ class MultiCollectionRAG:
         results_lists = await asyncio.gather(*tasks, return_exceptions=True)
 
         merged = []
-        for domain, results in zip(domains, results_lists):
+        for domain, results in zip(domains, results_lists, strict=False):
             if isinstance(results, Exception):
                 continue
             for r in results:

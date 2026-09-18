@@ -1,17 +1,15 @@
 """API dependencies (auth, current user, etc)."""
-from typing import Optional
+
 from uuid import UUID
 
-from fastapi import Depends, HTTPException, Request, status
-from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
-
-from core.config import settings
 from core.exceptions import AuthenticationError
 from core.security import decode_token
 from db.database import get_db
 from db.models.user import User
+from fastapi import Depends, HTTPException, Request, status
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 security = HTTPBearer(auto_error=False)
 
@@ -19,7 +17,7 @@ security = HTTPBearer(auto_error=False)
 async def get_current_user(
     credentials: HTTPAuthorizationCredentials = Depends(security),
     db: AsyncSession = Depends(get_db),
-) -> Optional[User]:
+) -> User | None:
     """Get current user from JWT token (optional)."""
     if not credentials:
         return None
@@ -37,7 +35,7 @@ async def get_current_user(
     try:
         user_uuid = UUID(user_id)
     except ValueError:
-        raise AuthenticationError("Invalid user ID in token")
+        raise AuthenticationError("Invalid user ID in token") from None
 
     result = await db.execute(select(User).where(User.id == user_uuid))
     user = result.scalar_one_or_none()
@@ -52,7 +50,7 @@ async def get_current_user(
 
 
 async def get_required_user(
-    user: Optional[User] = Depends(get_current_user),
+    user: User | None = Depends(get_current_user),
 ) -> User:
     """Get required authenticated user (raises 401 if not)."""
     if not user:

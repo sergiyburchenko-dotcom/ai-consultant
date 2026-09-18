@@ -2,23 +2,21 @@
 AI Avatar Consultant - Backend API
 FastAPI application entry point
 """
-from contextlib import asynccontextmanager
-from typing import AsyncIterator
 
-from fastapi import FastAPI, Request, status
-from fastapi.exceptions import RequestValidationError
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.middleware.trustedhost import TrustedHostMiddleware
-from fastapi.responses import JSONResponse, PlainTextResponse
-from fastapi.exceptions import HTTPException as FastAPIHTTPException
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager, suppress
 
 from api.v1 import api_router
 from core.config import settings
 from core.exceptions import AppException
-from core.logging import setup_logging, get_logger
+from core.logging import get_logger, setup_logging
 from db.database import close_db, init_db
 from db.redis import close_redis, init_redis
+from fastapi import FastAPI, Request, status
+from fastapi.exceptions import HTTPException as FastAPIHTTPException, RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
+from fastapi.responses import JSONResponse, PlainTextResponse
 from middleware import RequestLoggingMiddleware
 from services import (
     avatar_client,
@@ -59,7 +57,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         try:
             await client.connect()
         except Exception as e:
-            logger.warning("service_client_connect_failed", client=client.__class__.__name__, error=str(e))
+            logger.warning(
+                "service_client_connect_failed", client=client.__class__.__name__, error=str(e)
+            )
 
     logger.info("application_started")
 
@@ -76,14 +76,10 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             logger.warning("service_client_close_failed", error=str(e))
 
     # Close DB & Redis
-    try:
+    with suppress(Exception):
         await close_db()
-    except Exception:
-        pass
-    try:
+    with suppress(Exception):
         await close_redis()
-    except Exception:
-        pass
 
     logger.info("application_stopped")
 

@@ -1,6 +1,5 @@
 """Embedding service (nomic-embed-text via Ollama/LiteLLM)."""
 import math
-from typing import List, Optional
 
 import httpx
 
@@ -10,7 +9,7 @@ from shared.logging import get_logger
 logger = get_logger(__name__)
 
 
-def _normalize(vec: List[float]) -> List[float]:
+def _normalize(vec: list[float]) -> list[float]:
     """L2-normalize a vector to unit length."""
     norm = math.sqrt(sum(x * x for x in vec))
     if norm < 1e-9:
@@ -25,7 +24,7 @@ class EmbeddingService:
         self.base_url = settings.EMBEDDING_BASE_URL.rstrip("/")
         self.model = settings.EMBEDDING_MODEL
         self.dim = settings.EMBEDDING_DIM
-        self._client: Optional[httpx.AsyncClient] = None
+        self._client: httpx.AsyncClient | None = None
 
     async def _get_client(self) -> httpx.AsyncClient:
         if self._client is None or self._client.is_closed:
@@ -40,12 +39,12 @@ class EmbeddingService:
         if self._client and not self._client.is_closed:
             await self._client.aclose()
 
-    async def embed_text(self, text: str) -> List[float]:
+    async def embed_text(self, text: str) -> list[float]:
         """Embed single text."""
         embeddings = await self.embed_texts([text])
         return embeddings[0]
 
-    async def embed_texts(self, texts: List[str]) -> List[List[float]]:
+    async def embed_texts(self, texts: list[str]) -> list[list[float]]:
         """Embed multiple texts using OpenAI-compatible API (one at a time for Ollama compat)."""
         if not texts:
             return []

@@ -1,7 +1,7 @@
 """Documents agent."""
-from agents.specialist_base import SpecialistAgent
-from agents.documents.system_prompt import DOCUMENTS_SYSTEM_PROMPT
 from agents.documents.card import DOCUMENTS_CARD
+from agents.documents.system_prompt import DOCUMENTS_SYSTEM_PROMPT
+from agents.specialist_base import SpecialistAgent
 
 documents_agent = SpecialistAgent(
     name="documents_agent",

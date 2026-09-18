@@ -1,9 +1,11 @@
 """Avatar Service client (LivePortrait)."""
-from typing import Any, Dict, Optional
+
+from typing import Any
 
 from core.config import settings
 from core.exceptions import AgentError
 from core.logging import get_logger
+
 from services.base_client import BaseHTTPClient
 
 logger = get_logger(__name__)
@@ -21,7 +23,7 @@ class AvatarClient(BaseHTTPClient):
     async def animate(
         self,
         audio_data: bytes,
-        avatar_image: Optional[str] = None,
+        avatar_image: str | None = None,
         fps: int = 25,
         quality: str = "high",
     ) -> bytes:
@@ -44,13 +46,13 @@ class AvatarClient(BaseHTTPClient):
             return response.content
         except Exception as e:
             logger.error("avatar_animate_failed", error=str(e))
-            raise AgentError(f"Avatar animation failed: {str(e)}")
+            raise AgentError(f"Avatar animation failed: {e!s}") from e
 
     async def animate_from_url(
         self,
         audio_url: str,
-        avatar_image: Optional[str] = None,
-    ) -> Dict[str, Any]:
+        avatar_image: str | None = None,
+    ) -> dict[str, Any]:
         """Animate from audio URL."""
         try:
             response = await self.post(
@@ -64,7 +66,7 @@ class AvatarClient(BaseHTTPClient):
             return response.json()
         except Exception as e:
             logger.error("avatar_animate_url_failed", error=str(e))
-            raise AgentError(f"Avatar URL animation failed: {str(e)}")
+            raise AgentError(f"Avatar URL animation failed: {e!s}") from e
 
     async def list_avatars(self) -> list:
         """List available avatar images."""

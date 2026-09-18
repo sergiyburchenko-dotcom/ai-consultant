@@ -1,8 +1,7 @@
 """Application configuration for LLM Service."""
-from functools import lru_cache
-from typing import List, Optional
 
-from pydantic import Field
+from functools import lru_cache
+
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -33,7 +32,7 @@ class Settings(BaseSettings):
     HOST: str = "0.0.0.0"
     PORT: int = 8004
     WORKERS: int = 1
-    CORS_ORIGINS: List[str] = ["*"]
+    CORS_ORIGINS: list[str] = ["*"]
 
     # ===========================
     # Ollama
@@ -50,7 +49,7 @@ class Settings(BaseSettings):
     DEFAULT_MODEL: str = "llama3.1:8b-instruct-q5_K_M"
     FALLBACK_MODEL: str = "mistral:7b-instruct-q5_K_M"
     CUSTOM_MODEL_NAME: str = "consultant-uk"
-    EMBEDDING_MODEL: str = "bge-m3"  # або nomic-embed-text
+    EMBEDDING_MODEL: str = "bge-m3"  # or nomic-embed-text
     UKRAINIAN_MODEL: str = "llama3.1:8b-instruct-q5_K_M"
 
     # ===========================
@@ -68,7 +67,9 @@ class Settings(BaseSettings):
     # ===========================
     # Custom Model Config
     # ===========================
-    SYSTEM_PROMPT: str = """Ти - AI консультант університету. Твоя роль допомагати абітурієнтам та їхнім батькам з питаннями вступу, спеціальностей, факультетів, кар'єрних перспектив та документів. Відповідай ввічливо, професійно, українською мовою (якщо не попросили іншу мову). Якщо не знаєш відповіді - чесно скажи про це та запропонуй звернутися до оператора."""
+    SYSTEM_PROMPT: str = (
+        """Ти - AI консультант університету. Твоя роль допомагати абітурієнтам та їхнім батькам з питаннями вступу, спеціальностей, факультетів, кар'єрних перспектив та документів. Відповідай ввічливо, професійно, українською мовою (якщо не попросили іншу мову). Якщо не знаєш відповіді - чесно скажи про це та запропонуй звернутися до оператора."""
+    )
 
     # ===========================
     # Auto Model Setup
@@ -103,7 +104,7 @@ class Settings(BaseSettings):
     ENABLE_METRICS: bool = True
 
 
-@lru_cache()
+@lru_cache
 def get_settings() -> Settings:
     """Get cached settings instance."""
     return Settings()
