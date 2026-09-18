@@ -139,3 +139,16 @@ Scale-out recipe (when needed, before P8-S4 load test says so):
 3. Backend: replicas 2 + `ip_hash;` in `upstream backend` (WS affinity).
 4. Do NOT replicate: llm-service, avatar-service, postgres, redis, chromadb,
    mediasoup (media state), coturn.
+
+## Observability fire-test (P8-S1, 2026-09)
+
+- Alert rules loaded and evaluating (`a2a_agent_alerts` + infra groups), 0 firing.
+- Manual fire-test: POST /api/v2/alerts -> 200, alert ACTIVE, routed to
+  `telegram` receiver, no delivery errors in alertmanager log. Arrival confirmed
+  in Telegram chat 2026-09 (P8S1FireTest received).
+- Grafana healthy (db ok), datasources provisioned (Prometheus/Loki/Jaeger).
+- Timers active: daily-report 09:00 Kyiv, health check every 5 min, bot running.
+- WARNING: `monitoring/alertmanager/alertmanager.yml` contains a hardcoded
+  Telegram bot token + chat_id in git. Rotate via BotFather, then templatize
+  (envsubst or config reload from .env-managed file). Do NOT expand scope
+  without owner approval.
