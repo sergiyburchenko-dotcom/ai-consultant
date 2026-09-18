@@ -117,3 +117,25 @@ Rotation procedure (internal token, when approved):
 4. `docker compose up -d backend orchestrator faq-agent admission-agent
    faculty-agent career-agent documents-agent avatar-service` (env consumers).
 5. Verify: WS chat E2E + `curl` avatar with new token + old token rejected.
+
+## Scaling decision (P7-S3, 2026-09): single-instance + recipe
+
+Verdict: production runs single-instance per service. Scale-out is designed
+but NOT enabled (no `replicas:` in compose). Blockers inventory:
+- Backend `ConnectionManager.active_connections` is in-memory -> WS needs
+  `ip_hash` affinity for >1 backend replica.
+- A2A `TaskManager(max_concurrent=10)` + semaphore per instance -> per-instance
+  concurrency cap 10 (matches 10-20 user target only with 2 orchestrators).
+- GPU singletons: Ollama LLM (~9.1 GB) and LivePortrait share 11 GB VRAM.
+- Singletons by design: postgres/redis/chromadb volumes, all nginx upstreams
+  have a single `server` and no sticky policy.
+- SSE streams (`tasks/sendSubscribe`) are self-contained per request ->
+  specialists/orchestrator replicas can use plain round-robin, no affinity.
+
+Scale-out recipe (when needed, before P8-S4 load test says so):
+1. Specialists: `deploy.replicas: 2` + second `server` line in nginx upstream.
+   No code changes (stateless per request).
+2. Orchestrator: replicas 2 + round-robin; raises concurrent cap 10 -> 20.
+3. Backend: replicas 2 + `ip_hash;` in `upstream backend` (WS affinity).
+4. Do NOT replicate: llm-service, avatar-service, postgres, redis, chromadb,
+   mediasoup (media state), coturn.
