@@ -1594,3 +1594,21 @@ class VoiceService:
 
 **Версія**: 1.0  
 **Статус**: ✅ Готово до реалізації
+
+## Матриця голосів — зафіксовано (P5-S1, 2026-09)
+
+### STT
+- Faster-Whisper `large-v3`, CPU int8. На GPU не переносити: RTX 2080 Ti (11 GB)
+  зайнята LLM (~9.1 GB), для STT (~3 GB) місця немає. Перевірено спробою, відкочено.
+
+### TTS за замовчуванням
+| ID | Ім'я (frontend) | Рушій | Стать/мова |
+|---|---|---|---|
+| `uk_ua_001` (default) | Оксана | Piper Lada → fallback Silero mykyta | жіноча / українська |
+| `uk_ua_002` | Богдан | Silero mykyta | чоловічий / українська |
+
+- `baya` — НЕ для української (тільки en/ru). Silero v4_uk вміє лише `mykyta` українською.
+- QA: обидва голоси синтезують UA-текст (lada ~3.9с, mykyta ~4.5с за ~2с аудіо);
+  повторні запити йдуть з кешу (TTL 24г).
+- Зміна дефолта: `tts-service/core/config.py::DEFAULT_SPEAKER` +
+  `frontend/lib/store/settings.ts::ttsVoice` — обидва мають збігатися.
