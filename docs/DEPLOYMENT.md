@@ -167,3 +167,18 @@ Scale-out recipe (when needed, before P8-S4 load test says so):
   made `vrm/vrm/` — rm+recreate before copy. Verified: 210M total, 4/4 green
   (pg scratch-restore 12 tables, sqlite integrity ok).
 - `backup.sh`: `chmod 600` on `config/env_*` snapshots (secrets).
+
+## TLS assessment (P8-S3, 2026-09): self-signed stays, LE blocked
+
+- Live cert: self-signed CN=31.128.183.2, valid 2026-06-19..2027-06-19. OK.
+- `csai02.srv.karazin.ua` resolves publicly to 31.128.183.2 (DNS fine),
+  certbot installed, ACME webroot path proven working through nginx.
+- Blocker: inbound port 80 is filtered upstream (LE staging: timeout;
+  direct-IP fetch from internet fails). http-01 impossible until opened.
+- Prepared: `nginx/certbot` webroot volume mounted (compose) for future LE.
+- To finish LE (needs sudo + network team): open inbound :80 (or DNS-01 with
+  zone API), then:
+  `certbot certonly --webroot -w /opt/ai-consultant/nginx/certbot
+   -d csai02.srv.karazin.ua --email <owner>`,
+  copy fullchain/privkey to `nginx/ssl/cert.pem|key.pem`, `nginx -s reload`.
+- Fallback: regenerate self-signed before 2027-06 via `scripts/generate_ssl.sh`.
