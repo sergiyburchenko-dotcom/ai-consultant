@@ -7,9 +7,9 @@ from collections.abc import AsyncGenerator
 from typing import Any
 
 import numpy as np
+
 from core.config import settings
 from core.logging import get_logger
-
 from services.avatar_manager import avatar_manager
 from services.liveportrait_wrapper import liveportrait
 from services.video_handler import VideoHandler

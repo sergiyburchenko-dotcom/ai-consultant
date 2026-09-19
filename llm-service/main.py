@@ -6,15 +6,16 @@ Provides OpenAI-compatible API for LLM inference
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from api.endpoints import chat, completions, embeddings, models as models_endpoint
-from core.config import settings
-from core.exceptions import AppException
-from core.logging import get_logger, setup_logging
 from fastapi import FastAPI, Request
 from fastapi.exceptions import HTTPException as FastAPIHTTPException, RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse, PlainTextResponse
+
+from api.endpoints import chat, completions, embeddings, models as models_endpoint
+from core.config import settings
+from core.exceptions import AppException
+from core.logging import get_logger, setup_logging
 from services import ModelManager, ollama_client
 
 # Setup logging

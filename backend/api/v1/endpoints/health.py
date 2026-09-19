@@ -3,11 +3,14 @@
 from datetime import datetime
 from typing import Any
 
+from fastapi import APIRouter, Depends, status
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from core.config import settings
 from core.logging import get_logger
 from db.database import get_db
 from db.redis import get_redis
-from fastapi import APIRouter, Depends, status
 from schemas.base import HealthResponse
 from services import (
     avatar_client,
@@ -16,8 +19,6 @@ from services import (
     stt_client,
     tts_client,
 )
-from sqlalchemy import text
-from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter(prefix="/health", tags=["health"])
 logger = get_logger(__name__)

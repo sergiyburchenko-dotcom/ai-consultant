@@ -3,18 +3,19 @@
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
+from fastapi import APIRouter, Depends, status
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from core.logging import get_logger
 from db.database import get_db
 from db.models.analytics_event import AnalyticsEvent
-from fastapi import APIRouter, Depends, status
 from schemas.analytics import (
     AnalyticsEventIn,
     AnalyticsEventOut,
     AnalyticsStatsFullOut,
     AnalyticsTopQuery,
 )
-from sqlalchemy import func, select
-from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter(prefix="/analytics", tags=["analytics"])
 logger = get_logger(__name__)

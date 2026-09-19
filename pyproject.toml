@@ -33,7 +33,9 @@ ignore = [
 "tests/*" = ["B011"]  # assert False is OK in tests
 "**/tests/*" = ["B011"]
 "avatar-service/services/liveportrait_wrapper.py" = ["N806", "N803"]  # mirrors upstream LivePortrait var names (M_c2o, I_p_lst)
+"**/liveportrait_wrapper.py" = ["N806", "N803"]  # same, for service-dir CWD runs
 "avatar-service/schemas/schemas.py" = ["N815"]  # WebRTC SDP wire-protocol names (sdpMid, ...)
+"**/schemas.py" = ["N815"]  # same, for service-dir CWD runs
 
 [tool.ruff.lint.isort]
 known-first-party = ["backend", "llm_service", "stt_service", "tts_service", "avatar_service", "agents_service", "shared"]

@@ -1,9 +1,11 @@
 """Avatar CRUD endpoints."""
 
-from core.exceptions import AvatarNotFoundError, ValidationError
-from core.logging import get_logger
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
 from fastapi.responses import FileResponse
+
+from api.dependencies import get_avatar_manager, get_vrm_manager, verify_internal_token
+from core.exceptions import AvatarNotFoundError, ValidationError
+from core.logging import get_logger
 from schemas import (
     AvatarInfo,
     AvatarList,
@@ -13,8 +15,6 @@ from schemas import (
 )
 from services.avatar_manager import AvatarManager
 from services.vrm_manager import VRMManager
-
-from api.dependencies import get_avatar_manager, get_vrm_manager, verify_internal_token
 
 router = APIRouter()
 logger = get_logger(__name__)

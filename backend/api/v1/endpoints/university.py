@@ -2,11 +2,15 @@
 
 from uuid import UUID
 
+from fastapi import APIRouter, Depends, Query
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
+
 from db.database import get_db
 from db.models.faculty import Faculty
 from db.models.specialty import Specialty
 from db.models.university import University
-from fastapi import APIRouter, Depends, Query
 from schemas.base import PaginatedResponse
 from schemas.university import (
     AdmissionRuleResponse,
@@ -15,9 +19,6 @@ from schemas.university import (
     SpecialtyResponse,
     UniversityResponse,
 )
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
 
 router = APIRouter(prefix="/universities", tags=["university"])
 

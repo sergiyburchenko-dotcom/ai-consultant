@@ -7,6 +7,15 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
+from fastapi import (
+    APIRouter,
+    Depends,
+    WebSocket,
+    WebSocketDisconnect,
+)
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from core.config import settings
 from core.exceptions import AgentError
 from core.logging import get_logger
@@ -14,12 +23,6 @@ from db.database import AsyncSessionLocal, get_db
 from db.models.conversation import AgentType
 from db.models.message import MessageRole
 from db.models.session import Session, SessionStatus
-from fastapi import (
-    APIRouter,
-    Depends,
-    WebSocket,
-    WebSocketDisconnect,
-)
 from schemas.chat import (
     ChatRequest,
     ChatResponse,
@@ -27,8 +30,6 @@ from schemas.chat import (
 from services import (
     orchestrator_client,
 )
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter(prefix="/chat", tags=["chat"])
 logger = get_logger(__name__)

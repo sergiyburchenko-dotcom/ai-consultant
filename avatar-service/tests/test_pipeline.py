@@ -48,6 +48,7 @@ async def test_pipeline_initialize():
 async def test_animate_from_audio_with_simulation(sample_audio, mock_avatar_manager, tmp_path):
     """Test full animation with simulated LivePortrait."""
     import cv2
+
     from services.audio2video_pipeline import Audio2VideoPipeline
 
     audio, sr = sample_audio

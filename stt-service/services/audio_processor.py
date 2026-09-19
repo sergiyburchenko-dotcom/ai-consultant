@@ -2,10 +2,11 @@
 import io
 
 import numpy as np
+from pydub import AudioSegment
+
 from core.config import settings
 from core.exceptions import AudioProcessingError
 from core.logging import get_logger
-from pydub import AudioSegment
 
 logger = get_logger(__name__)
 

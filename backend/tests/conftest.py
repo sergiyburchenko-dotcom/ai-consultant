@@ -5,11 +5,12 @@ from collections.abc import AsyncGenerator
 
 import pytest
 import pytest_asyncio
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+
 from core.config import settings
 from db.database import Base, get_db
-from httpx import ASGITransport, AsyncClient
 from main import app
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 # Test database URL
 TEST_DATABASE_URL = settings.database_url + "_test"

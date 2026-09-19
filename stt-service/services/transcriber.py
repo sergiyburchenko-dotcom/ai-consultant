@@ -4,6 +4,7 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+
 from core.config import settings
 from core.exceptions import ModelLoadError, TranscriptionError
 from core.logging import get_logger

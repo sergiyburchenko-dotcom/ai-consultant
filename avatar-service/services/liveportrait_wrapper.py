@@ -9,6 +9,7 @@ import time
 from typing import Any
 
 import numpy as np
+
 from core.config import settings
 from core.exceptions import AnimationError, ModelLoadError
 from core.logging import get_logger

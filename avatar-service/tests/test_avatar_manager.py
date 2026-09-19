@@ -1,6 +1,7 @@
 """Test avatar manager."""
 import numpy as np
 import pytest
+
 from core.exceptions import AvatarNotFoundError, ValidationError
 
 

@@ -2,16 +2,17 @@
 
 from uuid import UUID
 
+from fastapi import APIRouter, Depends, Query
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from api.dependencies import get_required_user
 from core.exceptions import NotFoundError
 from db.database import get_db
 from db.models.ticket import Ticket, TicketStatus
 from db.models.user import User
-from fastapi import APIRouter, Depends, Query
 from schemas.base import PaginatedResponse
 from schemas.ticket import TicketCreate, TicketResponse, TicketUpdate
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter(prefix="/tickets", tags=["tickets"])
 

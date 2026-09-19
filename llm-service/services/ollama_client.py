@@ -5,6 +5,7 @@ from collections.abc import AsyncIterator
 from typing import Any
 
 import httpx
+
 from core.config import settings
 from core.exceptions import (
     GenerationError,

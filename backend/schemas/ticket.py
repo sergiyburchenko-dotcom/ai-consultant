@@ -3,9 +3,9 @@
 from datetime import datetime
 from uuid import UUID
 
-from db.models.ticket import TicketPriority, TicketStatus
 from pydantic import Field
 
+from db.models.ticket import TicketPriority, TicketStatus
 from schemas.base import BaseSchema, TimestampSchema
 
 

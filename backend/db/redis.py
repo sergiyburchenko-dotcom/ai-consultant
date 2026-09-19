@@ -1,6 +1,7 @@
 """Redis connection."""
 
 import redis.asyncio as aioredis
+
 from core.config import settings
 from core.logging import get_logger
 

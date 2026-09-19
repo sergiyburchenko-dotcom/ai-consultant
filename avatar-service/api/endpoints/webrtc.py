@@ -2,9 +2,11 @@
 import contextlib
 import json
 
+from fastapi import APIRouter, Depends, HTTPException, WebSocket, status
+
+from api.dependencies import get_webrtc_streamer, verify_internal_token
 from core.config import settings
 from core.logging import get_logger
-from fastapi import APIRouter, Depends, HTTPException, WebSocket, status
 from schemas import (
     WebRTCAnswer,
     WebRTCIceCandidate,
@@ -13,8 +15,6 @@ from schemas import (
 from services.audio2video_pipeline import audio2video_pipeline
 from services.video_handler import VideoHandler
 from services.webrtc_streamer import WebRTCStreamer
-
-from api.dependencies import get_webrtc_streamer, verify_internal_token
 
 router = APIRouter()
 logger = get_logger(__name__)

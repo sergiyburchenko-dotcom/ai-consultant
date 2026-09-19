@@ -3,9 +3,10 @@
 import time
 from datetime import datetime
 
+from fastapi import APIRouter, HTTPException
+
 from core.config import settings
 from core.logging import get_logger
-from fastapi import APIRouter, HTTPException
 from schemas import HealthResponse, ModelInfo, ModelList
 from services import ollama_client
 

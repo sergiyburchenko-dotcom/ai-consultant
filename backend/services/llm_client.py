@@ -7,7 +7,6 @@ from typing import Any
 from core.config import settings
 from core.exceptions import AgentError
 from core.logging import get_logger
-
 from services.base_client import BaseHTTPClient
 
 logger = get_logger(__name__)

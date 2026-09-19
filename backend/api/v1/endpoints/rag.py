@@ -3,9 +3,10 @@
 from typing import Any
 
 import httpx
-from core.config import settings
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
+
+from core.config import settings
 
 router = APIRouter()
 

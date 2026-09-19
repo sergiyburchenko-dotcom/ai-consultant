@@ -7,16 +7,16 @@ import uuid
 from collections.abc import AsyncGenerator
 
 import numpy as np
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, WebSocket
+from fastapi.responses import StreamingResponse
+
+from api.dependencies import get_pipeline, verify_internal_token
 from core.config import settings
 from core.exceptions import AnimationError
 from core.logging import get_logger
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, WebSocket
-from fastapi.responses import StreamingResponse
 from schemas import AnimationRequest, AnimationResult
 from services.audio2video_pipeline import Audio2VideoPipeline
 from services.video_handler import VideoHandler
-
-from api.dependencies import get_pipeline, verify_internal_token
 
 router = APIRouter()
 logger = get_logger(__name__)

@@ -141,6 +141,8 @@ class TaskManager:
                 continue
             try:
                 updated = datetime.fromisoformat(task.updated_at.replace("Z", "+00:00"))
+                if updated.tzinfo is None:
+                    updated = updated.replace(tzinfo=timezone.utc)
                 age = (now - updated).total_seconds()
                 if age > max_age_seconds:
                     to_remove.append(tid)

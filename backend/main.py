@@ -6,17 +6,18 @@ FastAPI application entry point
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, suppress
 
+from fastapi import FastAPI, Request, status
+from fastapi.exceptions import HTTPException as FastAPIHTTPException, RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
+from fastapi.responses import JSONResponse, PlainTextResponse
+
 from api.v1 import api_router
 from core.config import settings
 from core.exceptions import AppException
 from core.logging import get_logger, setup_logging
 from db.database import close_db, init_db
 from db.redis import close_redis, init_redis
-from fastapi import FastAPI, Request, status
-from fastapi.exceptions import HTTPException as FastAPIHTTPException, RequestValidationError
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.responses import JSONResponse, PlainTextResponse
 from middleware import RequestLoggingMiddleware
 from services import (
     avatar_client,

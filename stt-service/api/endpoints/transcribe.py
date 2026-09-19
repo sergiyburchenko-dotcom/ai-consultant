@@ -4,9 +4,6 @@ import json
 import time
 import uuid
 
-from core.config import settings
-from core.exceptions import AudioProcessingError, TranscriptionError
-from core.logging import get_logger
 from fastapi import (
     APIRouter,
     File,
@@ -18,6 +15,10 @@ from fastapi import (
     WebSocketDisconnect,
 )
 from fastapi.responses import JSONResponse, PlainTextResponse
+
+from core.config import settings
+from core.exceptions import AudioProcessingError, TranscriptionError
+from core.logging import get_logger
 from schemas import TranscriptionResult
 from services import AudioProcessor, transcriber
 

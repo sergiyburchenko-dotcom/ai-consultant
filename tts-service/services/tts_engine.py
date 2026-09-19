@@ -5,6 +5,7 @@ from typing import Any
 
 import numpy as np
 import torch
+
 from core.config import settings
 from core.exceptions import (
     ModelLoadError,

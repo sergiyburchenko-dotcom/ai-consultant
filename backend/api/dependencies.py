@@ -2,14 +2,15 @@
 
 from uuid import UUID
 
-from core.exceptions import AuthenticationError
-from core.security import decode_token
-from db.database import get_db
-from db.models.user import User
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+
+from core.exceptions import AuthenticationError
+from core.security import decode_token
+from db.database import get_db
+from db.models.user import User
 
 security = HTTPBearer(auto_error=False)
 

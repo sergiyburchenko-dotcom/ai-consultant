@@ -1,13 +1,14 @@
 """HTTP client base class."""
 
 import httpx
-from core.logging import get_logger
 from tenacity import (
     retry,
     retry_if_exception_type,
     stop_after_attempt,
     wait_exponential,
 )
+
+from core.logging import get_logger
 
 logger = get_logger(__name__)
 

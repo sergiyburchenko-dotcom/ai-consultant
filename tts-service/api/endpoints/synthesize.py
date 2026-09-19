@@ -3,15 +3,16 @@ import base64
 import json
 from typing import Literal
 
+from fastapi import APIRouter, HTTPException, Query
+from fastapi.responses import Response, StreamingResponse
+from pydantic import BaseModel, Field
+
 from core.config import settings
 from core.exceptions import (
     SynthesisError,
     ValidationError,
 )
 from core.logging import get_logger
-from fastapi import APIRouter, HTTPException, Query
-from fastapi.responses import Response, StreamingResponse
-from pydantic import BaseModel, Field
 from schemas import (
     SpeakerInfo,
     SpeakersResponse,

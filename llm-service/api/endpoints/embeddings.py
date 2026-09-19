@@ -1,7 +1,8 @@
 """Embeddings endpoint."""
 
-from core.logging import get_logger
 from fastapi import APIRouter, HTTPException
+
+from core.logging import get_logger
 from schemas import (
     EmbeddingData,
     EmbeddingRequest,

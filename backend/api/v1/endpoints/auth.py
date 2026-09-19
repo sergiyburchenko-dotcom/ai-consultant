@@ -2,6 +2,10 @@
 
 from datetime import datetime, timezone
 
+from fastapi import APIRouter, Depends, status
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from api.dependencies import get_required_user
 from core.config import settings
 from core.exceptions import AuthenticationError, ConflictError
@@ -15,15 +19,12 @@ from core.security import (
 )
 from db.database import get_db
 from db.models.user import User
-from fastapi import APIRouter, Depends, status
 from schemas.user import (
     TokenResponse,
     UserLoginRequest,
     UserRegisterRequest,
     UserResponse,
 )
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter(prefix="/auth", tags=["authentication"])
 logger = get_logger(__name__)

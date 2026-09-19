@@ -3,9 +3,9 @@
 from datetime import datetime
 from uuid import UUID
 
-from db.models.user import UserRole
 from pydantic import EmailStr, Field
 
+from db.models.user import UserRole
 from schemas.base import BaseSchema, TimestampSchema
 
 

@@ -5,10 +5,11 @@ import time
 import uuid
 from collections.abc import AsyncIterator
 
-from core.config import settings
-from core.logging import get_logger
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
+
+from core.config import settings
+from core.logging import get_logger
 from schemas import (
     ChatCompletionChoice,
     ChatCompletionChunk,

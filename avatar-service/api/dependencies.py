@@ -1,8 +1,9 @@
 """API dependencies for FastDI."""
 
+from fastapi import Header, HTTPException, status
+
 from core.config import settings
 from core.logging import get_logger
-from fastapi import Header, HTTPException, status
 from services.audio2video_pipeline import audio2video_pipeline
 from services.avatar_manager import avatar_manager
 from services.vrm_manager import vrm_manager
