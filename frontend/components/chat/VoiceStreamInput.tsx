@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { Mic, MicOff, Loader2, Volume2 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { useStreamingMic, type SpeechSegment } from "@/hooks/useStreamingMic";
@@ -15,6 +16,8 @@ interface VoiceStreamInputProps {
 export function VoiceStreamInput({ onSend, disabled, className }: VoiceStreamInputProps) {
   const { t } = useTranslation();
 
+  const [micError, setMicError] = useState<string | null>(null);
+
   const {
     state: micState,
     audioLevel,
@@ -27,6 +30,12 @@ export function VoiceStreamInput({ onSend, disabled, className }: VoiceStreamInp
       if (segment.isFinal && segment.text.trim()) {
         onSend(segment.text.trim());
       }
+    },
+    onError: (err: Error) => {
+      setMicError(err.message);
+    },
+    onStateChange: (s) => {
+      if (s === "listening") setMicError(null);
     },
   });
 
@@ -81,6 +90,7 @@ export function VoiceStreamInput({ onSend, disabled, className }: VoiceStreamInp
         disabled={disabled || isProcessing || isConnecting}
         aria-label={isListening ? t("voice.stop") : t("voice.start")}
         className={cn(isActive && "animate-pulse")}
+        title={micError || undefined}
       >
         {isProcessing || isConnecting ? (
           <Loader2 className="h-5 w-5 animate-spin" />
@@ -90,6 +100,11 @@ export function VoiceStreamInput({ onSend, disabled, className }: VoiceStreamInp
           <Mic className="h-5 w-5" />
         )}
       </Button>
+      {micError && !isListening && (
+        <span className="max-w-[220px] text-xs text-red-600 dark:text-red-400">
+          {micError}
+        </span>
+      )}
     </div>
   );
 }

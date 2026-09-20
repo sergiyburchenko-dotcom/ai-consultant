@@ -202,6 +202,20 @@ export function useStreamingMic(options: UseStreamingMicOptions = {}) {
   const start = useCallback(async () => {
     if (isRunningRef.current) return;
 
+    // Mic requires a secure context (HTTPS or localhost). Plain HTTP over IP
+    // leaves navigator.mediaDevices undefined — fail loudly in Ukrainian.
+    if (
+      typeof navigator === "undefined" ||
+      !navigator.mediaDevices?.getUserMedia
+    ) {
+      const err = new Error(
+        "Мікрофон недоступний: відкрий сайт через HTTPS (або localhost). Звичайний HTTP блокує доступ до мікрофона."
+      );
+      updateState("error");
+      onErrorRef.current?.(err);
+      return;
+    }
+
     try {
       updateState("connecting");
 
@@ -239,7 +253,8 @@ export function useStreamingMic(options: UseStreamingMicOptions = {}) {
 
       source.connect(workletNode);
       workletNode.connect(analyser);
-      analyser.connect(audioCtx.destination);
+      // NOTE: analyser is intentionally NOT connected to destination —
+      // that would play the microphone back through the speakers (echo).
 
       workletNode.port.onmessage = (e) => {
         if (e.data.type === "chunk" && wsRef.current?.readyState === WebSocket.OPEN) {
