@@ -67,15 +67,17 @@ COPY . .
 RUN mkdir -p /app/assets/avatars /app/output /app/temp /app/cache /app/models
 
 # LivePortrait: clone repo + install deps + download models
-RUN cd /app/models && git clone --depth 1 https://github.com/KwaiVGI/LivePortrait.git liveportrait && \
+WORKDIR /app/models
+RUN git clone --depth 1 https://github.com/KwaiVGI/LivePortrait.git liveportrait && \
     pip install --no-cache-dir \
         onnxruntime-gpu==1.18.0 transformers==4.38.0 scipy==1.13.1 \
         lmdb==1.4.1 scikit-image==0.24.0 albumentations==1.4.10 \
         matplotlib==3.9.0 pykalman==0.9.7 ffmpeg-python==0.2.0 \
         onnx==1.16.1 tyro==0.8.5 && \
-    pip install --no-cache-dir "huggingface_hub[cli]>=0.23.0" && \
-    cd /app/models/liveportrait && \
-    hf download KlingTeam/LivePortrait --local-dir pretrained_weights
+    pip install --no-cache-dir "huggingface_hub[cli]>=0.23.0"
+WORKDIR /app/models/liveportrait
+RUN hf download KlingTeam/LivePortrait --local-dir pretrained_weights
+WORKDIR /app
 
 ENV PYTHONPATH="/app/models/liveportrait:${PYTHONPATH}"
 
