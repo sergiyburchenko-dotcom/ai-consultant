@@ -1,6 +1,5 @@
 """TTS Service configuration."""
 from functools import lru_cache
-from typing import Dict, List, Optional
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -28,7 +27,7 @@ class Settings(BaseSettings):
     HOST: str = "0.0.0.0"
     PORT: int = 8003
     WORKERS: int = 1
-    CORS_ORIGINS: List[str] = ["*"]
+    CORS_ORIGINS: list[str] = ["*"]
 
     # Silero TTS
     TTS_MODEL_VERSION: str = "v4_uk"  # v3_uk, v4_uk
@@ -38,7 +37,7 @@ class Settings(BaseSettings):
 
     # Audio output
     DEFAULT_SAMPLE_RATE: int = 48000
-    SUPPORTED_SAMPLE_RATES: List[int] = [8000, 16000, 24000, 48000]
+    SUPPORTED_SAMPLE_RATES: list[int] = [8000, 16000, 24000, 48000]
     DEFAULT_SPEAKER: str = "uk_ua_001"  # Ukrainian voice
     DEFAULT_SPEED: float = 1.0
     MIN_SPEED: float = 0.5
@@ -61,13 +60,13 @@ class Settings(BaseSettings):
     AUDIO_OUTPUT_DIR: str = "/tmp/tts-output"
 
     # Ukrainian speakers
-    UKRAINIAN_SPEAKERS: List[str] = [
+    UKRAINIAN_SPEAKERS: list[str] = [
         "uk_ua_001",  # Female
         "uk_ua_002",  # Male
     ]
 
 
-@lru_cache()
+@lru_cache
 def get_settings() -> Settings:
     """Get cached settings."""
     return Settings()

@@ -1,7 +1,7 @@
 """University, Faculty, Specialty schemas."""
+
 from datetime import date
 from decimal import Decimal
-from typing import List, Optional
 from uuid import UUID
 
 from pydantic import Field
@@ -14,13 +14,13 @@ from schemas.base import BaseSchema, TimestampSchema
 # ===========================
 class UniversityBase(BaseSchema):
     name: str = Field(..., max_length=255)
-    short_name: Optional[str] = Field(None, max_length=50)
-    description: Optional[str] = None
-    address: Optional[str] = None
-    website: Optional[str] = None
-    email: Optional[str] = None
-    phone: Optional[str] = None
-    logo_url: Optional[str] = None
+    short_name: str | None = Field(None, max_length=50)
+    description: str | None = None
+    address: str | None = None
+    website: str | None = None
+    email: str | None = None
+    phone: str | None = None
+    logo_url: str | None = None
 
 
 class UniversityCreate(UniversityBase):
@@ -28,15 +28,15 @@ class UniversityCreate(UniversityBase):
 
 
 class UniversityUpdate(BaseSchema):
-    name: Optional[str] = None
-    short_name: Optional[str] = None
-    description: Optional[str] = None
-    address: Optional[str] = None
-    website: Optional[str] = None
-    email: Optional[str] = None
-    phone: Optional[str] = None
-    logo_url: Optional[str] = None
-    is_active: Optional[bool] = None
+    name: str | None = None
+    short_name: str | None = None
+    description: str | None = None
+    address: str | None = None
+    website: str | None = None
+    email: str | None = None
+    phone: str | None = None
+    logo_url: str | None = None
+    is_active: bool | None = None
 
 
 class UniversityResponse(UniversityBase, TimestampSchema):
@@ -49,12 +49,12 @@ class UniversityResponse(UniversityBase, TimestampSchema):
 # ===========================
 class FacultyBase(BaseSchema):
     name: str = Field(..., max_length=255)
-    short_name: Optional[str] = None
-    description: Optional[str] = None
-    dean_name: Optional[str] = None
-    dean_email: Optional[str] = None
-    dean_phone: Optional[str] = None
-    website: Optional[str] = None
+    short_name: str | None = None
+    description: str | None = None
+    dean_name: str | None = None
+    dean_email: str | None = None
+    dean_phone: str | None = None
+    website: str | None = None
 
 
 class FacultyCreate(FacultyBase):
@@ -73,11 +73,11 @@ class FacultyResponse(FacultyBase, TimestampSchema):
 class SpecialtyBase(BaseSchema):
     code: str = Field(..., max_length=20)
     name: str = Field(..., max_length=255)
-    degree_level: Optional[str] = None
-    duration_years: Optional[int] = None
-    description: Optional[str] = None
-    career_prospects: Optional[str] = None
-    subjects: List[str] = []
+    degree_level: str | None = None
+    duration_years: int | None = None
+    description: str | None = None
+    career_prospects: str | None = None
+    subjects: list[str] = []
 
 
 class SpecialtyCreate(SpecialtyBase):
@@ -95,16 +95,16 @@ class SpecialtyResponse(SpecialtyBase, TimestampSchema):
 # ===========================
 class AdmissionRuleBase(BaseSchema):
     academic_year: str = Field(..., max_length=9, pattern=r"^\d{4}-\d{4}$")
-    application_start_date: Optional[date] = None
-    application_end_date: Optional[date] = None
-    contract_payment_deadline: Optional[date] = None
-    min_score: Optional[int] = None
+    application_start_date: date | None = None
+    application_end_date: date | None = None
+    contract_payment_deadline: date | None = None
+    min_score: int | None = None
     budget_places: int = 0
     contract_places: int = 0
-    tuition_fee_uah: Optional[Decimal] = None
-    documents_required: List[str] = []
-    submission_channels: List[str] = []
-    notes: Optional[str] = None
+    tuition_fee_uah: Decimal | None = None
+    documents_required: list[str] = []
+    submission_channels: list[str] = []
+    notes: str | None = None
 
 
 class AdmissionRuleCreate(AdmissionRuleBase):
@@ -124,5 +124,5 @@ class AdmissionRuleResponse(AdmissionRuleBase, TimestampSchema):
 class SpecialtyDetail(SpecialtyResponse):
     """Specialty with faculty and admission rules."""
 
-    faculty: Optional[FacultyResponse] = None
-    admission_rules: List[AdmissionRuleResponse] = []
+    faculty: FacultyResponse | None = None
+    admission_rules: list[AdmissionRuleResponse] = []

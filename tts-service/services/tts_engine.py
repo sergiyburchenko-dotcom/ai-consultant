@@ -1,9 +1,7 @@
 """Silero TTS engine."""
 import hashlib
-import io
 import time
-from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 import numpy as np
 import torch
@@ -11,7 +9,6 @@ import torch
 from core.config import settings
 from core.exceptions import (
     ModelLoadError,
-    SpeakerNotFoundError,
     SynthesisError,
 )
 from core.logging import get_logger
@@ -42,8 +39,8 @@ class SileroTTS:
 
     def __init__(self):
         self.model = None
-        self.model_version: Optional[str] = None
-        self.device: Optional[str] = None
+        self.model_version: str | None = None
+        self.device: str | None = None
         self._loaded = False
 
     async def load(self) -> None:
@@ -66,11 +63,15 @@ class SileroTTS:
 
             # Load model via torch.hub
             # Silero models are loaded from official repo
+            # Note: Silero uses "ua" for Ukrainian, not "uk"
+            # Speaker names: v4_ua for v4_uk model, v3_ua for v3_uk
+            lang = "ua" if "uk" in settings.TTS_MODEL_VERSION else "multilingual"
+            speaker = "v4_ua" if "uk" in settings.TTS_MODEL_VERSION else "v3_en"
             self.model, sample_rate = torch.hub.load(
                 repo_or_dir="snakers4/silero-models",
                 model="silero_tts",
-                language="uk" if "uk" in settings.TTS_MODEL_VERSION else "multilingual",
-                speaker="v4_uk" if "uk" in settings.TTS_MODEL_VERSION else "v3_en",
+                language=lang,
+                speaker=speaker,
                 trust_repo=True,
             )
 
@@ -89,17 +90,17 @@ class SileroTTS:
 
         except Exception as e:
             logger.error("silero_model_load_failed", error=str(e))
-            raise ModelLoadError(f"Failed to load Silero model: {str(e)}")
+            raise ModelLoadError(f"Failed to load Silero model: {e!s}") from e
 
     async def synthesize(
         self,
         text: str,
-        speaker: Optional[str] = None,
-        speed: Optional[float] = None,
-        sample_rate: Optional[int] = None,
+        speaker: str | None = None,
+        speed: float | None = None,
+        sample_rate: int | None = None,
         put_accent: bool = True,
         put_yo: bool = True,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """
         Synthesize text to audio.
 
@@ -126,6 +127,32 @@ class SileroTTS:
 
         # Defaults
         speaker = speaker or settings.DEFAULT_SPEAKER
+
+        # Try Piper TTS for Ukrainian female voices (better quality)
+        piper_map = {
+            "uk_ua_001": "lada",   # Оксана → Piper Lada (female)
+        }
+        piper_voice = piper_map.get(speaker)
+        if piper_voice:
+            from services.piper_tts import piper_tts
+            result = await piper_tts.synthesize(text, voice=piper_voice, speed=speed or 1.0)
+            if result:
+                return result
+            # Fall through to Silero if Piper fails
+
+        # Map frontend voice names to Silero v4_uk speakers
+        speaker_map = {
+            "uk_ua_001": "mykyta",    # Оксана (Piper fallback: male Silero)
+            "uk_ua_002": "mykyta",    # Богдан (male)
+            "ru_ru_001": "baya",      # Алена (female)
+            "ru_ru_002": "mykyta",    # Дмитрий (male)
+            "en_en_001": "baya",      # Emma (female)
+            "en_en_002": "mykyta",    # John (male)
+        }
+        speaker = speaker_map.get(speaker, speaker)
+        valid_speakers = {"mykyta", "random", "baya"}
+        if speaker not in valid_speakers:
+            speaker = "mykyta"
         speed = speed if speed is not None else settings.DEFAULT_SPEED
         speed = max(settings.MIN_SPEED, min(settings.MAX_SPEED, speed))
         sample_rate = sample_rate or settings.DEFAULT_SAMPLE_RATE
@@ -178,14 +205,14 @@ class SileroTTS:
 
         except Exception as e:
             logger.error("synthesis_failed", error=str(e), text_length=len(text))
-            raise SynthesisError(f"Synthesis failed: {str(e)}")
+            raise SynthesisError(f"Synthesis failed: {e!s}") from e
 
     async def synthesize_stream(
         self,
         text: str,
-        speaker: Optional[str] = None,
-        speed: Optional[float] = None,
-        sample_rate: Optional[int] = None,
+        speaker: str | None = None,
+        speed: float | None = None,
+        sample_rate: int | None = None,
         chunk_size: int = 4096,
     ):
         """
@@ -228,11 +255,11 @@ class SileroTTS:
                 }
                 continue
 
-    def list_speakers(self) -> List[str]:
+    def list_speakers(self) -> list[str]:
         """List available speakers."""
         return list(self.SPEAKER_METADATA.keys())
 
-    def get_speaker_info(self, speaker_id: str) -> Optional[Dict]:
+    def get_speaker_info(self, speaker_id: str) -> dict | None:
         """Get speaker metadata."""
         return self.SPEAKER_METADATA.get(speaker_id)
 
@@ -256,9 +283,9 @@ class SileroTTS:
             logger.info("silero_model_unloaded")
 
     @staticmethod
-    def hash_text(text: str, speaker: str, speed: float) -> str:
-        """Generate cache key for text+speaker+speed."""
-        key = f"{text}|{speaker}|{speed}"
+    def hash_text(text: str, speaker: str, speed: float, sample_rate: int = 48000) -> str:
+        """Generate cache key for text+speaker+speed+sample_rate."""
+        key = f"{text}|{speaker}|{speed}|{sample_rate}"
         return hashlib.md5(key.encode()).hexdigest()
 
 

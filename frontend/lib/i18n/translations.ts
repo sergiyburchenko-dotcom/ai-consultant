@@ -29,6 +29,9 @@ export const translations = {
       confidence: "Впевненість",
       noMessages: "Поставте ваше перше питання консультанту",
       suggestQuestions: "Популярні питання:",
+      title: "Чат",
+      clear: "Очистити чат",
+      cleared: "Чат очищено",
     },
     avatar: {
       enable: "Увімкнути аватар",
@@ -120,6 +123,9 @@ export const translations = {
       confidence: "Confidence",
       noMessages: "Ask your first question to the consultant",
       suggestQuestions: "Popular questions:",
+      title: "Chat",
+      clear: "Clear chat",
+      cleared: "Chat cleared",
     },
     avatar: {
       enable: "Enable avatar",

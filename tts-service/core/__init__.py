@@ -1,14 +1,14 @@
 """Core module."""
-from core.config import settings, get_settings
-from core.logging import setup_logging, get_logger
+from core.config import get_settings, settings
 from core.exceptions import (
     AppException,
-    ModelLoadError,
-    SynthesisError,
     AudioProcessingError,
-    ValidationError,
+    ModelLoadError,
     SpeakerNotFoundError,
+    SynthesisError,
+    ValidationError,
 )
+from core.logging import get_logger, setup_logging
 
 __all__ = [
     "settings",

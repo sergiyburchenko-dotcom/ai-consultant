@@ -1,5 +1,4 @@
 """Test config and settings."""
-import pytest
 
 from core.config import Settings
 

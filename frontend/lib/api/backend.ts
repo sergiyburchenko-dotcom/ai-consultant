@@ -9,7 +9,7 @@ export const backendApi = {
   ready: () => backendClient.get<HealthResponse>("/ready"),
 
   // Chat (REST)
-  sendMessage: (req: ChatRequest) => backendClient.post<ChatMessage>("/api/v1/chat/send", req),
+  sendMessage: (req: ChatRequest) => backendClient.post<ChatMessage>("/api/v1/chat/chat/", req),
 
   getHistory: (sessionId: string) =>
     backendClient.get<ConversationHistory>(`/api/v1/chat/history/${sessionId}`),

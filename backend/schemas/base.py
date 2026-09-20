@@ -1,7 +1,7 @@
 """Base Pydantic schemas."""
+
 from datetime import datetime
-from typing import Generic, List, Optional, TypeVar
-from uuid import UUID
+from typing import Generic, TypeVar
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -35,7 +35,7 @@ class PaginationParams(BaseModel):
 class PaginatedResponse(BaseSchema, Generic[T]):
     """Generic paginated response."""
 
-    items: List[T]
+    items: list[T]
     total: int
     page: int
     page_size: int
@@ -59,4 +59,4 @@ class ErrorResponse(BaseSchema):
 
     error_code: str
     message: str
-    details: Optional[dict] = None
+    details: dict | None = None

@@ -1,16 +1,29 @@
 """Health and model management endpoints."""
+
 import time
-from typing import List
+from datetime import datetime
 
 from fastapi import APIRouter, HTTPException
 
 from core.config import settings
 from core.logging import get_logger
-from models.schemas import HealthResponse, ModelInfo, ModelList
+from schemas import HealthResponse, ModelInfo, ModelList
 from services import ollama_client
 
 router = APIRouter()
 logger = get_logger(__name__)
+
+
+def _parse_modified_at(value) -> int:
+    """Convert Ollama modified_at string to unix timestamp int."""
+    if not value:
+        return int(time.time())
+    try:
+        if isinstance(value, int | float):
+            return int(value)
+        return int(datetime.fromisoformat(str(value).replace("Z", "+00:00")).timestamp())
+    except Exception:
+        return int(time.time())
 
 
 @router.get("/health", response_model=HealthResponse)
@@ -19,8 +32,6 @@ async def health():
     ollama_ok = await ollama_client.health_check()
 
     models = []
-    default_model = settings.CUSTOM_MODEL_NAME
-
     if ollama_ok:
         try:
             models_data = await ollama_client.list_models()
@@ -31,13 +42,8 @@ async def health():
     return HealthResponse(
         status="healthy" if ollama_ok else "degraded",
         version=settings.VERSION,
-        ollama={
-            "url": settings.OLLAMA_HOST,
-            "available": ollama_ok,
-        },
+        ollama_running=ollama_ok,
         models=models,
-        default_model=default_model,
-        environment=settings.ENVIRONMENT,
     )
 
 
@@ -49,27 +55,22 @@ async def list_models():
         models = []
 
         for m in models_data:
+            details = m.get("details", {}) or {}
             models.append(
                 ModelInfo(
                     id=m["name"],
-                    created=int(
-                        m.get("modified_at", time.time())
-                    ) if m.get("modified_at") else int(time.time()),
+                    created=_parse_modified_at(m.get("modified_at")),
                     size=m.get("size"),
-                    digest=m.get("digest"),
-                    details={
-                        "format": m.get("details", {}).get("format"),
-                        "family": m.get("details", {}).get("family"),
-                        "parameter_size": m.get("details", {}).get("parameter_size"),
-                        "quantization_level": m.get("details", {}).get("quantization_level"),
-                    },
+                    family=details.get("family"),
+                    parameter_size=details.get("parameter_size"),
+                    quantization_level=details.get("quantization_level"),
                 )
             )
 
         return ModelList(data=models)
     except Exception as e:
         logger.error("list_models_failed", error=str(e))
-        raise HTTPException(status_code=503, detail=str(e))
+        raise HTTPException(status_code=503, detail=str(e)) from e
 
 
 @router.get("/v1/models/{model_id}", response_model=ModelInfo)
@@ -82,8 +83,8 @@ async def get_model(model_id: str):
             created=int(time.time()),
             details=info,
         )
-    except Exception as e:
-        raise HTTPException(status_code=404, detail=f"Model {model_id} not found")
+    except Exception:
+        raise HTTPException(status_code=404, detail=f"Model {model_id} not found") from None
 
 
 @router.delete("/v1/models/{model_id}")
@@ -98,14 +99,15 @@ async def delete_model(model_id: str):
 @router.post("/v1/models/{model_id}/pull")
 async def pull_model(model_id: str):
     """Pull a model from Ollama registry."""
-    from fastapi.responses import StreamingResponse
     import json
+
+    from fastapi.responses import StreamingResponse
 
     async def event_stream():
         try:
             async for progress in ollama_client.pull_model(model_id):
                 yield f"data: {json.dumps(progress)}\n\n"
-            yield "data: {\"status\": \"success\"}\n\n"
+            yield 'data: {"status": "success"}\n\n'
         except Exception as e:
             yield f"data: {json.dumps({'error': str(e)})}\n\n"
 

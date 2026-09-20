@@ -1,7 +1,6 @@
 """Test LivePortrait wrapper."""
 import numpy as np
 import pytest
-import pytest_asyncio
 
 
 @pytest.mark.asyncio

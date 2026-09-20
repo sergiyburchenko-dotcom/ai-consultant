@@ -1,11 +1,11 @@
 """Health check endpoints."""
-from datetime import datetime
-from typing import Any, Dict
 
-from fastapi import APIRouter, status
+from datetime import datetime
+from typing import Any
+
+from fastapi import APIRouter, Depends, status
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
-from fastapi import Depends
 
 from core.config import settings
 from core.logging import get_logger
@@ -13,11 +13,11 @@ from db.database import get_db
 from db.redis import get_redis
 from schemas.base import HealthResponse
 from services import (
+    avatar_client,
     llm_client,
+    orchestrator_client,
     stt_client,
     tts_client,
-    avatar_client,
-    orchestrator_client,
 )
 
 router = APIRouter(prefix="/health", tags=["health"])
@@ -27,7 +27,7 @@ logger = get_logger(__name__)
 @router.get("/", response_model=HealthResponse)
 async def health_check(db: AsyncSession = Depends(get_db)) -> HealthResponse:
     """Detailed health check of all dependencies."""
-    services: Dict[str, Any] = {}
+    services: dict[str, Any] = {}
 
     # Database
     try:
@@ -80,9 +80,7 @@ async def health_check(db: AsyncSession = Depends(get_db)) -> HealthResponse:
         services["orchestrator"] = {"status": "down", "error": str(e)}
 
     # Overall status
-    all_up = all(
-        s.get("status") == "up" for s in services.values()
-    )
+    all_up = all(s.get("status") == "up" for s in services.values())
     overall = "healthy" if all_up else "degraded"
 
     return HealthResponse(
@@ -95,13 +93,13 @@ async def health_check(db: AsyncSession = Depends(get_db)) -> HealthResponse:
 
 
 @router.get("/live", status_code=status.HTTP_200_OK)
-async def liveness() -> Dict[str, str]:
+async def liveness() -> dict[str, str]:
     """Liveness probe - just confirms the process is alive."""
     return {"status": "alive"}
 
 
 @router.get("/ready", status_code=status.HTTP_200_OK)
-async def readiness(db: AsyncSession = Depends(get_db)) -> Dict[str, str]:
+async def readiness(db: AsyncSession = Depends(get_db)) -> dict[str, str]:
     """Readiness probe - confirms critical dependencies are available."""
     try:
         await db.execute(text("SELECT 1"))

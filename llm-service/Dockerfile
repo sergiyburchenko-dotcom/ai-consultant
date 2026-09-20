@@ -15,20 +15,29 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         python3.10 \
         python3-pip \
         python3.10-venv \
+        python3.10-dev \
+        build-essential \
+        cmake \
+        pkg-config \
         curl \
         ca-certificates \
         zstd \
     && rm -rf /var/lib/apt/lists/*
 
-# Install Ollama
-RUN curl -fsSL https://ollama.com/install.sh | sh
+# Install Ollama (pinned to v0.17.7 — v0.30.0+ has CUDA PDL bug on sm_70/7.5 GPUs)
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+RUN curl -fsSL https://ollama.com/install.sh | OLLAMA_VERSION=0.17.7 sh
 
 WORKDIR /app
+
+# Upgrade pip for better wheel resolution
+RUN pip3 install --no-cache-dir --upgrade "pip>=24.0" "setuptools>=70.0" "wheel>=0.43"
 
 # Install Python dependencies (versions pinned in requirements.txt)
 COPY requirements.txt .
 # hadolint ignore=DL3013 - versions are in requirements.txt
-RUN pip3 install --no-cache-dir -r requirements.txt
+# --no-build-isolation uses our Cython<3.0
+RUN pip3 install --no-cache-dir --no-build-isolation -r requirements.txt
 
 # Copy application code
 COPY . .

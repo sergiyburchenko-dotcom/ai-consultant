@@ -2,15 +2,12 @@
 import base64
 import io
 import os
-import time
 import uuid
 from pathlib import Path
-from typing import Any, Dict, Optional
 
 import numpy as np
 
 from core.config import settings
-from core.exceptions import AudioProcessingError
 from core.logging import get_logger
 
 logger = get_logger(__name__)
@@ -111,7 +108,7 @@ class AudioHandler:
         audio: np.ndarray,
         sample_rate: int,
         format: str = "wav",
-        output_dir: Optional[str] = None,
+        output_dir: str | None = None,
     ) -> str:
         """Save audio to file and return URL/path."""
         output_dir = output_dir or settings.AUDIO_OUTPUT_DIR

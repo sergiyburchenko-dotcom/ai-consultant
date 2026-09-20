@@ -10,7 +10,7 @@ global:
 
 # Load rules
 rule_files:
-  - "alerts/*.yml"
+  - "alerts.yml"
 
 # Alertmanager configuration
 alerting:
@@ -52,7 +52,7 @@ scrape_configs:
   # ============================================
   - job_name: 'nvidia-gpu-exporter'
     static_configs:
-      - targets: ['nvidia-gpu-exporter:9445']
+      - targets: ['nvidia-gpu-exporter:9400']
         labels:
           service: 'nvidia-gpu-exporter'
 
@@ -80,7 +80,7 @@ scrape_configs:
   # ============================================
   - job_name: 'llm-service'
     static_configs:
-      - targets: ['llm-service:11435']
+      - targets: ['llm-service:8004']
         labels:
           service: 'llm-service'
           component: 'llm'
@@ -119,6 +119,7 @@ scrape_configs:
   # Orchestrator
   # ============================================
   - job_name: 'orchestrator'
+    fallback_scrape_protocol: PrometheusText0.0.4
     static_configs:
       - targets: ['orchestrator:8000']
         labels:
@@ -129,6 +130,7 @@ scrape_configs:
   # A2A Agents
   # ============================================
   - job_name: 'faq-agent'
+    fallback_scrape_protocol: PrometheusText0.0.4
     static_configs:
       - targets: ['faq-agent:8101']
         labels:
@@ -136,6 +138,7 @@ scrape_configs:
           component: 'a2a'
 
   - job_name: 'admission-agent'
+    fallback_scrape_protocol: PrometheusText0.0.4
     static_configs:
       - targets: ['admission-agent:8102']
         labels:
@@ -143,6 +146,7 @@ scrape_configs:
           component: 'a2a'
 
   - job_name: 'faculty-agent'
+    fallback_scrape_protocol: PrometheusText0.0.4
     static_configs:
       - targets: ['faculty-agent:8103']
         labels:
@@ -150,6 +154,7 @@ scrape_configs:
           component: 'a2a'
 
   - job_name: 'career-agent'
+    fallback_scrape_protocol: PrometheusText0.0.4
     static_configs:
       - targets: ['career-agent:8104']
         labels:
@@ -157,21 +162,12 @@ scrape_configs:
           component: 'a2a'
 
   - job_name: 'documents-agent'
+    fallback_scrape_protocol: PrometheusText0.0.4
     static_configs:
       - targets: ['documents-agent:8105']
         labels:
           service: 'documents-agent'
           component: 'a2a'
-
-  # ============================================
-  # ChromaDB
-  # ============================================
-  - job_name: 'chromadb'
-    static_configs:
-      - targets: ['chromadb:8000']
-        labels:
-          service: 'chromadb'
-          component: 'database'
 
   # ============================================
   # PostgreSQL Exporter
@@ -192,3 +188,5 @@ scrape_configs:
         labels:
           service: 'redis'
           component: 'database'
+
+  # ChromaDB — cadvisor container metrics only (no /metrics endpoint)

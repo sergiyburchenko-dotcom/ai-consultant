@@ -1,155 +1,138 @@
 #!/bin/bash
-# scripts/restore.sh
-# Відновлення з backup
+# scripts/restore.sh — restore from backup.sh artifacts (P8-S2 rewrite).
+# Layout produced by backup.sh:
+#   backups/postgres/consultant_<date>.sql.gz
+#   backups/chromadb/chroma_<date>.sqlite3
+#   backups/vrm/vrm/                      (latest VRM copy)
+#   backups/config/{docker-compose,env,nginx,prometheus}_<date>.*
+#
+# Modes:
+#   restore.sh --check-only [--date TS]   validate artifacts, zero prod impact
+#   restore.sh --apply [--date TS] --yes  FULL destructive restore (stops stack)
+set -euo pipefail
 
-set -e
+BACKUP_BASE="/opt/ai-consultant/backups"
+MODE="check-only"
+DATE=""
+ASSUME_YES="no"
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
-
-BACKUP_BASE="/backups/ai-consultant"
-
-# Перевірити чи існує backup директорія
-if [ ! -d "$BACKUP_BASE" ]; then
-    echo "❌ Backup directory not found: $BACKUP_BASE"
-    exit 1
-fi
-
-# Список доступних backups
-echo "======================================"
-echo "  Available Backups"
-echo "======================================"
-echo ""
-
-BACKUPS=($(ls -dt "$BACKUP_BASE"/*/ 2>/dev/null))
-
-if [ ${#BACKUPS[@]} -eq 0 ]; then
-    echo "❌ No backups found in $BACKUP_BASE"
-    exit 1
-fi
-
-for i in "${!BACKUPS[@]}"; do
-    SIZE=$(du -sh "${BACKUPS[$i]}" | cut -f1)
-    DATE=$(basename "${BACKUPS[$i]}")
-    echo "  [$i] $DATE ($SIZE)"
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --check-only) MODE="check-only"; shift ;;
+        --apply) MODE="apply"; shift ;;
+        --date) DATE="$2"; shift 2 ;;
+        --yes) ASSUME_YES="yes"; shift ;;
+        *) echo "Unknown arg: $1"; exit 2 ;;
+    esac
 done
 
-echo ""
-read -p "Select backup to restore [0]: " SELECTION
-SELECTION=${SELECTION:-0}
-
-BACKUP_DIR="${BACKUPS[$SELECTION]}"
-
-if [ ! -d "$BACKUP_DIR" ]; then
-    echo "❌ Invalid selection"
+if [ ! -d "$BACKUP_BASE" ]; then
+    echo "FAIL: backup dir not found: $BACKUP_BASE"
     exit 1
 fi
 
-echo ""
-echo "======================================"
-echo "  Restore from: $(basename $BACKUP_DIR)"
-echo "======================================"
-echo ""
-echo "⚠ WARNING: This will OVERWRITE current data!"
-read -p "Are you sure? [y/N] " -n 1 -r
-echo ""
+# Pick latest (or requested) artifacts
+if [ -z "$DATE" ]; then
+    PG_DUMP=$(ls -t "$BACKUP_BASE"/postgres/consultant_*.sql.gz 2>/dev/null | head -1)
+    CHROMA_DB=$(ls -t "$BACKUP_BASE"/chromadb/chroma_*.sqlite3 2>/dev/null | head -1)
+else
+    PG_DUMP="$BACKUP_BASE/postgres/consultant_${DATE}.sql.gz"
+    CHROMA_DB="$BACKUP_BASE/chromadb/chroma_${DATE}.sqlite3"
+fi
 
-if [[ ! $REPLY =~ ^[Yy]$ ]]; then
-    echo "Cancelled."
+FAIL=0
+
+# 1. Postgres dump: gzip integrity + restore into SCRATCH container
+echo "=== [1/4] postgres dump ==="
+if [ -f "${PG_DUMP:-}" ]; then
+    echo "artifact: $PG_DUMP ($(du -h "$PG_DUMP" | cut -f1))"
+    gunzip -t "$PG_DUMP" && echo "gzip: OK"
+    echo "scratch restore test..."
+    SCRATCH="restore-test-$$"
+    docker run -d --name "$SCRATCH" -e POSTGRES_PASSWORD=test \
+        postgres:15-alpine >/dev/null
+    sleep 8
+    if gunzip -c "$PG_DUMP" | docker exec -i "$SCRATCH" \
+        psql -U postgres -d postgres -q -f - >/tmp/restore_test.log 2>&1; then
+        TABLES=$(docker exec "$SCRATCH" psql -U postgres -d postgres -tAc \
+            "SELECT count(*) FROM information_schema.tables WHERE table_schema='public';" 2>/dev/null)
+        echo "scratch restore: OK (public tables: $TABLES)"
+    else
+        echo "scratch restore: FAILED (see /tmp/restore_test.log)"
+        FAIL=1
+    fi
+    docker rm -f "$SCRATCH" >/dev/null
+else
+    echo "FAIL: no postgres dump found"
+    FAIL=1
+fi
+
+# 2. ChromaDB sqlite integrity (host-side copy, prod untouched)
+echo "=== [2/4] chromadb snapshot ==="
+if [ -f "${CHROMA_DB:-}" ]; then
+    echo "artifact: $CHROMA_DB ($(du -h "$CHROMA_DB" | cut -f1))"
+    cp "$CHROMA_DB" /tmp/chroma_check.sqlite3
+    if python3 -c "import sqlite3; print(sqlite3.connect('/tmp/chroma_check.sqlite3').execute('PRAGMA integrity_check').fetchone()[0])" | grep -q "^ok$"; then
+        echo "sqlite integrity: OK"
+    else
+        echo "sqlite integrity: FAILED"
+        FAIL=1
+    fi
+    rm -f /tmp/chroma_check.sqlite3
+else
+    echo "FAIL: no chromadb snapshot found"
+    FAIL=1
+fi
+
+# 3. VRM copy present
+echo "=== [3/4] vrm copy ==="
+if [ -d "$BACKUP_BASE/vrm/vrm" ] && [ "$(ls -A "$BACKUP_BASE/vrm/vrm" 2>/dev/null)" ]; then
+    echo "vrm files: $(ls "$BACKUP_BASE/vrm/vrm" | wc -l) ($(du -sh "$BACKUP_BASE/vrm" | cut -f1))"
+else
+    echo "FAIL: vrm copy missing/empty"
+    FAIL=1
+fi
+
+# 4. Config snapshots present
+echo "=== [4/4] config snapshots ==="
+for kind in docker-compose env nginx prometheus; do
+    latest=$(ls -t "$BACKUP_BASE"/config/${kind}_* 2>/dev/null | head -1)
+    if [ -n "$latest" ]; then
+        echo "$kind: $(basename "$latest")"
+    else
+        echo "FAIL: no $kind snapshot"
+        FAIL=1
+    fi
+done
+
+if [ "$FAIL" -ne 0 ]; then
+    echo "RESULT: CHECK FAILED"
+    exit 1
+fi
+echo "RESULT: ALL ARTIFACTS VALID"
+
+# Full destructive apply only with explicit flags
+if [ "$MODE" != "apply" ]; then
     exit 0
 fi
-
-# ============================================
-# Stop services
-# ============================================
+if [ "$ASSUME_YES" != "yes" ]; then
+    echo "Refusing destructive restore without --yes"
+    exit 2
+fi
+read -p "OVERWRITE prod data from [$PG_DUMP]? [y/N] " -n 1 -r
 echo ""
-echo "→ Stopping services..."
-cd "$PROJECT_DIR"
-docker compose down
+[[ $REPLY =~ ^[Yy]$ ]] || { echo "Cancelled."; exit 0; }
 
-# ============================================
-# 1. Restore Ollama
-# ============================================
-if [ -f "$BACKUP_DIR/ollama-data.tar.gz" ]; then
-    echo "→ Restoring Ollama models..."
-    docker run --rm \
-        -v ollama-data:/target \
-        -v "$BACKUP_DIR":/backup \
-        alpine sh -c "rm -rf /target/* && tar xzf /backup/ollama-data.tar.gz -C /target"
-fi
-
-# ============================================
-# 2. Restore ChromaDB
-# ============================================
-if [ -f "$BACKUP_DIR/chromadb-data.tar.gz" ]; then
-    echo "→ Restoring ChromaDB..."
-    docker run --rm \
-        -v chromadb-data:/target \
-        -v "$BACKUP_DIR":/backup \
-        alpine sh -c "rm -rf /target/* && tar xzf /backup/chromadb-data.tar.gz -C /target"
-fi
-
-# ============================================
-# 3. Restore PostgreSQL
-# ============================================
-if [ -f "$BACKUP_DIR/postgres-dump.sql.gz" ]; then
-    echo "→ Restoring PostgreSQL..."
-    docker compose up -d postgres
-    sleep 10
-    gunzip -c "$BACKUP_DIR/postgres-dump.sql.gz" | \
-        docker compose exec -T postgres psql -U consultant -d consultant
-fi
-
-# ============================================
-# 4. Restore Redis
-# ============================================
-if [ -f "$BACKUP_DIR/redis-dump.rdb" ]; then
-    echo "→ Restoring Redis..."
-    docker run --rm \
-        -v redis-data:/target \
-        -v "$BACKUP_DIR":/backup \
-        alpine cp /backup/redis-dump.rdb /target/dump.rdb
-fi
-
-# ============================================
-# 5. Restore Knowledge Base
-# ============================================
-if [ -f "$BACKUP_DIR/knowledge-data.tar.gz" ]; then
-    echo "→ Restoring Knowledge Base..."
-    rm -rf "$PROJECT_DIR/knowledge/data"
-    tar xzf "$BACKUP_DIR/knowledge-data.tar.gz" -C "$PROJECT_DIR/knowledge/"
-fi
-
-# ============================================
-# 6. Restore Avatar Models
-# ============================================
-if [ -f "$BACKUP_DIR/avatar-models.tar.gz" ]; then
-    echo "→ Restoring Avatar models..."
-    docker run --rm \
-        -v avatar-models:/target \
-        -v "$BACKUP_DIR":/backup \
-        alpine sh -c "rm -rf /target/* && tar xzf /backup/avatar-models.tar.gz -C /target"
-fi
-
-# ============================================
-# 7. Restore Config
-# ============================================
-if [ -f "$BACKUP_DIR/env-backup" ]; then
-    echo "→ Restoring .env..."
-    cp "$BACKUP_DIR/env-backup" "$PROJECT_DIR/.env"
-fi
-
-# ============================================
-# Start services
-# ============================================
-echo ""
-echo "→ Starting services..."
-docker compose up -d
-
-echo ""
-echo "======================================"
-echo "  ✓ Restore Complete!"
-echo "======================================"
-echo ""
-sleep 10
-cd "$PROJECT_DIR" && make status
+echo "Stopping stack..."
+cd /opt/ai-consultant && docker compose stop postgres chromadb
+echo "Restoring postgres..."
+gunzip -c "$PG_DUMP" | docker exec -i ai-consultant-postgres \
+    psql -U consultant -d consultant -q -f -
+echo "Restoring chromadb snapshot..."
+docker cp "$CHROMA_DB" ai-consultant-chromadb:/chroma/chroma/chroma.sqlite3
+echo "Restoring VRM + config..."
+docker cp "$BACKUP_BASE/vrm/vrm/." ai-consultant-avatar:/app/assets/vrm/
+cp "$BACKUP_BASE"/config/env_* /opt/ai-consultant/.env 2>/dev/null || true
+echo "Restarting stack..."
+cd /opt/ai-consultant && docker compose up -d postgres chromadb
+echo "APPLY DONE — verify with health checks + WS E2E."

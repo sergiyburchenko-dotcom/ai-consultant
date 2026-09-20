@@ -1,7 +1,7 @@
 """Admission agent."""
-from agents.specialist_base import SpecialistAgent
-from agents.admission.system_prompt import ADMISSION_SYSTEM_PROMPT
 from agents.admission.card import ADMISSION_CARD
+from agents.admission.system_prompt import ADMISSION_SYSTEM_PROMPT
+from agents.specialist_base import SpecialistAgent
 
 admission_agent = SpecialistAgent(
     name="admission_agent",

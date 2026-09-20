@@ -1,9 +1,10 @@
 "use client";
 
 import { useState, useRef, useEffect, KeyboardEvent } from "react";
-import { Send, Square, Paperclip } from "lucide-react";
+import { Send, Square, Zap } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { VoiceInput } from "./VoiceInput";
+import { VoiceStreamInput } from "./VoiceStreamInput";
 import { useChatStore } from "@/lib/store/chat";
 import { useSettingsStore } from "@/lib/store/settings";
 import { useTranslation } from "@/lib/i18n/use-translation";
@@ -24,9 +25,9 @@ export function ChatInput({ onSend, onStop, disabled, className }: ChatInputProp
   const voiceInputEnabled = useSettingsStore((s) => s.voiceInputEnabled);
 
   const [text, setText] = useState("");
+  const [streamingMode, setStreamingMode] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
-  // Auto-resize
   useEffect(() => {
     const ta = textareaRef.current;
     if (!ta) return;
@@ -54,7 +55,7 @@ export function ChatInput({ onSend, onStop, disabled, className }: ChatInputProp
 
   const handleVoiceTranscript = (transcript: string) => {
     if (transcript.trim()) {
-      setText((prev) => (prev ? prev + " " + transcript : transcript));
+      onSend(transcript.trim());
     }
   };
 
@@ -66,8 +67,28 @@ export function ChatInput({ onSend, onStop, disabled, className }: ChatInputProp
         className,
       )}
     >
-      {voiceInputEnabled && (
+      {voiceInputEnabled && !streamingMode && (
         <VoiceInput onTranscript={handleVoiceTranscript} disabled={disabled || isStreaming} />
+      )}
+
+      {voiceInputEnabled && streamingMode && (
+        <VoiceStreamInput onSend={onSend} disabled={disabled || isStreaming} />
+      )}
+
+      {voiceInputEnabled && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          onClick={() => setStreamingMode(!streamingMode)}
+          className={cn(
+            "h-8 w-8 shrink-0",
+            streamingMode && "text-blue-600 dark:text-blue-400",
+          )}
+          title={streamingMode ? "Перемкнути на натискання" : "Перемкнути на стрімінг"}
+        >
+          <Zap className="h-4 w-4" />
+        </Button>
       )}
 
       <textarea

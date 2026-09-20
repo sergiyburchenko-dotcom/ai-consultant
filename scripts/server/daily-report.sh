@@ -10,7 +10,8 @@ set -uo pipefail
 
 CREDS_FILE="/etc/ai-consultant/telegram.env"
 PROJECT_DIR="${PROJECT_DIR:-/opt/ai-consultant}"
-REPORT_FILE="/tmp/daily-report-$(date +%Y%m%d).md"
+# mktemp: never collides with stale files from other users/runs (P8-S1 fix)
+REPORT_FILE="$(mktemp /tmp/daily-report-XXXXXX.md)"
 
 if [ -f "$CREDS_FILE" ]; then
   set -a
@@ -61,7 +62,7 @@ while IFS= read -r line; do
   else
     SERVICES_DOWN+=("$SERVICE ($STATE)")
   fi
-done < <(docker compose -f docker-compose.yml ps 2>/dev/null | tail -n +2)
+done < <(timeout 60 docker compose -f docker-compose.yml ps 2>/dev/null | tail -n +2)
 
 # Build service section
 if [ ${#SERVICES_DOWN[@]} -eq 0 ]; then
@@ -150,16 +151,19 @@ echo "" >> "$REPORT_FILE"
 # ============================================
 echo "📊 *Last 24 hours:*" >> "$REPORT_FILE"
 
-# OOM events
-OOM_COUNT=$(journalctl --since "24 hours ago" | grep -ci "out of memory\|oom-killer\|killed process" 2>/dev/null || echo 0)
+# OOM events (|| true: grep -c exits 1 on zero matches, keep its "0" output)
+OOM_COUNT=$(journalctl --since "24 hours ago" 2>/dev/null | grep -ci "out of memory\|oom-killer\|killed process" || true)
+OOM_COUNT=${OOM_COUNT:-0}
 if [ "$OOM_COUNT" -gt 0 ]; then
   echo "   • 🔴 OOM events: $OOM_COUNT" >> "$REPORT_FILE"
 else
   echo "   • 🟢 OOM events: 0" >> "$REPORT_FILE"
 fi
 
-# Service restarts
-SVC_RESTARTS=$(docker events --since 24h --filter event=restart 2>/dev/null | wc -l || echo 0)
+# Service restarts (--until bounds docker events, otherwise it follows forever
+# and hangs the oneshot: root cause of the Jun-07 stuck unit)
+SVC_RESTARTS=$(timeout 30 docker events --since 24h --until "$(date +%s)" --filter event=restart 2>/dev/null | wc -l || true)
+SVC_RESTARTS=${SVC_RESTARTS:-0}
 if [ "$SVC_RESTARTS" -gt 0 ]; then
   echo "   • 🟡 Container restarts: $SVC_RESTARTS" >> "$REPORT_FILE"
 else
@@ -167,7 +171,8 @@ else
 fi
 
 # Failed health checks
-HEALTH_FAILS=$(journalctl --since "24 hours ago" -u "ai-consultant*" --no-pager 2>/dev/null | grep -ci "unhealthy\|healthcheck failed" || echo 0)
+HEALTH_FAILS=$(journalctl --since "24 hours ago" -u "ai-consultant*" --no-pager 2>/dev/null | grep -ci "unhealthy\|healthcheck failed" || true)
+HEALTH_FAILS=${HEALTH_FAILS:-0}
 if [ "$HEALTH_FAILS" -gt 0 ]; then
   echo "   • 🟡 Health check failures: $HEALTH_FAILS" >> "$REPORT_FILE"
 else
@@ -214,9 +219,8 @@ fi
 REPORT=$(cat "$REPORT_FILE")
 tg_send "$REPORT"
 
-# Update baseline for tomorrow's comparison
-mkdir -p "$(dirname "$BASELINE_FILE")"
-df -BG / | tail -1 | awk '{print $3}' | tr -d 'G' > "$BASELINE_FILE"
+# Update baseline for tomorrow's comparison (best-effort: datadir may be root-owned)
+( mkdir -p "$(dirname "$BASELINE_FILE")" && df -BG / | tail -1 | awk '{print $3}' | tr -d 'G' > "$BASELINE_FILE" ) 2>/dev/null || true
 
 # Cleanup old reports (keep last 7 days)
 find /tmp -name "daily-report-*.md" -mtime +7 -delete 2>/dev/null

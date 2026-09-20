@@ -1,4 +1,5 @@
 """Test endpoints."""
+
 import pytest
 
 

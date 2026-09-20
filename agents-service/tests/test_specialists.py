@@ -1,6 +1,5 @@
 """Test specialist agents."""
 import pytest
-import pytest_asyncio
 
 
 @pytest.mark.asyncio
@@ -41,11 +40,11 @@ async def test_documents_agent_creation():
 
 @pytest.mark.asyncio
 async def test_all_agents_have_tools():
-    from agents.faq.agent import faq_agent
     from agents.admission.agent import admission_agent
-    from agents.faculty.agent import faculty_agent
     from agents.career.agent import career_agent
     from agents.documents.agent import documents_agent
+    from agents.faculty.agent import faculty_agent
+    from agents.faq.agent import faq_agent
 
     for agent in [faq_agent, admission_agent, faculty_agent, career_agent, documents_agent]:
         # Each should have at least 3 common tools

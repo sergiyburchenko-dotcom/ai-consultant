@@ -4,14 +4,12 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
-from shared.a2a.message import A2AMessage, Role
-from shared.a2a.task import Artifact, Task, TaskState
-from shared.config import settings
-from shared.llm_client import llm_client
-from shared.logging import get_logger
-from shared.rag_client import rag_client
 from agents.base.agent import AgentContext, LlmAgent
 from agents.base.tools import tool
+from shared.a2a.message import A2AMessage
+from shared.config import settings
+from shared.logging import get_logger
+from shared.rag_client import rag_client
 
 logger = get_logger(__name__)
 
@@ -45,8 +43,16 @@ class SpecialistAgent(LlmAgent):
             version=version,
             **kwargs,
         )
-        self.rag = rag_client.get(self.DOMAIN)
         self._register_common_tools()
+
+    @property
+    def rag(self):
+        """RAG client for this agent's domain.
+
+        Lazy: DOMAIN is assigned post-construction in agents/<d>/agent.py,
+        so binding at __init__ time would stick to kb_default (P2-S1).
+        """
+        return rag_client.get(self.DOMAIN)
 
     def _register_common_tools(self):
         """Register tools common to all specialist agents."""
@@ -78,7 +84,7 @@ class SpecialistAgent(LlmAgent):
         )
         async def create_ticket(
             question: str,
-            user_email: str = None,
+            user_email: str | None = None,
             priority: str = "normal",
         ) -> dict:
             """Create support ticket.
@@ -126,7 +132,15 @@ class SpecialistAgent(LlmAgent):
         """Pre-fetch RAG context and prepend to user message."""
         results = await self.rag.query(user_query, top_k=3)
         if not results:
-            return user_query
+            # No KB context: explicit directive beats prompt rules (P1-S2).
+            # Model cannot reliably detect empty RAG on its own and confabulates.
+            return (
+                f"{user_query}\n\n"
+                "[Системне зауваження: база знань НЕ містить інформації за цим запитом. "
+                "Чесно повідом користувача, що точної інформації немає, НЕ вигадуй факти, "
+                "списки, дати чи числа, і запропонуй звернутись до приймальної комісії "
+                "або створити тікет.]"
+            )
 
         context_text = "\n\n".join([
             f"[Документ {i+1} (релевантність: {r['score']:.2f})]\n{r['text']}"
@@ -157,3 +171,24 @@ class SpecialistAgent(LlmAgent):
 
         # Delegate to LlmAgent
         return await super().run(augmented_message, context)
+
+    async def stream(
+        self,
+        message: A2AMessage,
+        context: AgentContext,
+    ):
+        """Stream agent with RAG context injection."""
+        user_text = message.text_content()
+
+        # Pre-fetch RAG context
+        augmented = await self._build_context_message(user_text)
+
+        # Build a new message with augmented content
+        augmented_message = A2AMessage.user_text(
+            augmented,
+            metadata=message.metadata,
+        )
+
+        # Delegate to LlmAgent.stream()
+        async for chunk in super().stream(augmented_message, context):
+            yield chunk

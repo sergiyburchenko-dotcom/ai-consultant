@@ -1,9 +1,10 @@
 """Tool framework for ADK agents."""
 import inspect
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
-from typing import Any, Awaitable, Callable, Dict, List, Optional, Union
+from typing import Any
 
-from pydantic import BaseModel, Field, create_model
+from pydantic import Field, create_model
 
 from shared.logging import get_logger
 
@@ -16,12 +17,12 @@ class Tool:
 
     name: str
     description: str
-    func: Callable[..., Union[Any, Awaitable[Any]]]
-    parameters: Dict[str, Any] = field(default_factory=dict)
+    func: Callable[..., Any | Awaitable[Any]]
+    parameters: dict[str, Any] = field(default_factory=dict)
     is_async: bool = False
-    examples: List[Dict[str, Any]] = field(default_factory=list)
+    examples: list[dict[str, Any]] = field(default_factory=list)
 
-    def to_openai_schema(self) -> Dict[str, Any]:
+    def to_openai_schema(self) -> dict[str, Any]:
         """Convert to OpenAI function-calling schema."""
         return {
             "type": "function",
@@ -48,9 +49,9 @@ class Tool:
 
 
 def tool(
-    name: Optional[str] = None,
-    description: Optional[str] = None,
-    examples: Optional[List[Dict[str, Any]]] = None,
+    name: str | None = None,
+    description: str | None = None,
+    examples: list[dict[str, Any]] | None = None,
 ):
     """Decorator to register a function as a tool.
 
@@ -77,11 +78,11 @@ def tool(
                 required.append(param_name)
             fields[param_name] = (annotation, Field(default=default))
 
-        ParametersModel = create_model(
+        parameters_model = create_model(
             f"{tool_name}_params",
             **fields,
         ) if fields else None
-        schema = ParametersModel.model_json_schema() if ParametersModel else {
+        schema = parameters_model.model_json_schema() if parameters_model else {
             "type": "object", "properties": {}, "required": []
         }
 
@@ -115,7 +116,7 @@ class ToolRegistry:
     """Registry of available tools for an agent."""
 
     def __init__(self):
-        self._tools: Dict[str, Tool] = {}
+        self._tools: dict[str, Tool] = {}
 
     def register(self, tool: Tool) -> None:
         if tool.name in self._tools:
@@ -125,13 +126,13 @@ class ToolRegistry:
     def unregister(self, name: str) -> None:
         self._tools.pop(name, None)
 
-    def get(self, name: str) -> Optional[Tool]:
+    def get(self, name: str) -> Tool | None:
         return self._tools.get(name)
 
-    def list_names(self) -> List[str]:
+    def list_names(self) -> list[str]:
         return list(self._tools.keys())
 
-    def to_openai_schemas(self) -> List[Dict[str, Any]]:
+    def to_openai_schemas(self) -> list[dict[str, Any]]:
         return [t.to_openai_schema() for t in self._tools.values()]
 
     async def execute(self, name: str, **kwargs) -> Any:

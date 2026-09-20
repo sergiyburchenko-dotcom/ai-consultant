@@ -2,21 +2,20 @@
 AI Avatar Consultant - Backend API
 FastAPI application entry point
 """
-from contextlib import asynccontextmanager
-from typing import AsyncIterator
+
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager, suppress
 
 from fastapi import FastAPI, Request, status
-from fastapi.exceptions import RequestValidationError
+from fastapi.exceptions import HTTPException as FastAPIHTTPException, RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.middleware.trustedhost import TrustedHostMiddleware
-from fastapi.responses import JSONResponse
-from fastapi.exceptions import HTTPException as FastAPIHTTPException
+from fastapi.responses import JSONResponse, PlainTextResponse
 
 from api.v1 import api_router
 from core.config import settings
 from core.exceptions import AppException
-from core.logging import setup_logging, get_logger
+from core.logging import get_logger, setup_logging
 from db.database import close_db, init_db
 from db.redis import close_redis, init_redis
 from middleware import RequestLoggingMiddleware
@@ -59,7 +58,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         try:
             await client.connect()
         except Exception as e:
-            logger.warning("service_client_connect_failed", client=client.__class__.__name__, error=str(e))
+            logger.warning(
+                "service_client_connect_failed", client=client.__class__.__name__, error=str(e)
+            )
 
     logger.info("application_started")
 
@@ -76,14 +77,10 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             logger.warning("service_client_close_failed", error=str(e))
 
     # Close DB & Redis
-    try:
+    with suppress(Exception):
         await close_db()
-    except Exception:
-        pass
-    try:
+    with suppress(Exception):
         await close_redis()
-    except Exception:
-        pass
 
     logger.info("application_stopped")
 
@@ -118,12 +115,12 @@ app.add_middleware(
 # GZip
 app.add_middleware(GZipMiddleware, minimum_size=1000)
 
-# Trusted host
-if settings.ENVIRONMENT == "production":
-    app.add_middleware(
-        TrustedHostMiddleware,
-        allowed_hosts=settings.ALLOWED_HOSTS,
-    )
+# Trusted host — disabled; nginx handles host validation
+# if settings.ENVIRONMENT == "production":
+#     app.add_middleware(
+#         TrustedHostMiddleware,
+#         allowed_hosts=settings.ALLOWED_HOSTS,
+#     )
 
 # Custom request logging
 app.add_middleware(RequestLoggingMiddleware)
@@ -135,6 +132,8 @@ app.add_middleware(RequestLoggingMiddleware)
 @app.exception_handler(AppException)
 async def app_exception_handler(request: Request, exc: AppException) -> JSONResponse:
     """Handle application exceptions."""
+    if request.scope.get("type") == "websocket":
+        raise exc
     logger.warning(
         "app_exception",
         error_code=exc.error_code,
@@ -154,6 +153,8 @@ async def app_exception_handler(request: Request, exc: AppException) -> JSONResp
 @app.exception_handler(FastAPIHTTPException)
 async def http_exception_handler(request: Request, exc: FastAPIHTTPException) -> JSONResponse:
     """Handle HTTP exceptions."""
+    if request.scope.get("type") == "websocket":
+        raise exc
     return JSONResponse(
         status_code=exc.status_code,
         content={
@@ -170,6 +171,8 @@ async def validation_exception_handler(
     exc: RequestValidationError,
 ) -> JSONResponse:
     """Handle validation errors."""
+    if request.scope.get("type") == "websocket":
+        raise exc
     return JSONResponse(
         status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
         content={
@@ -182,7 +185,10 @@ async def validation_exception_handler(
 
 @app.exception_handler(Exception)
 async def general_exception_handler(request: Request, exc: Exception) -> JSONResponse:
-    """Handle unhandled exceptions."""
+    """Handle unhandled exceptions (HTTP only)."""
+    # Don't intercept WebSocket exceptions - let Starlette handle them natively
+    if request.scope.get("type") == "websocket":
+        raise exc
     logger.exception("unhandled_exception", error=str(exc), path=request.url.path)
     return JSONResponse(
         status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -219,3 +225,17 @@ async def root() -> dict:
 async def root_health() -> dict:
     """Root health check (simple)."""
     return {"status": "healthy", "version": settings.VERSION}
+
+
+@app.get("/metrics")
+async def metrics():
+    """Prometheus metrics endpoint."""
+    lines = [
+        "# HELP backend_up Whether the backend is up.",
+        "# TYPE backend_up gauge",
+        "backend_up 1",
+        "# HELP backend_version_info Backend version.",
+        "# TYPE backend_version_info gauge",
+        f'backend_version_info{{version="{settings.VERSION}"}} 1',
+    ]
+    return PlainTextResponse("\n".join(lines) + "\n")

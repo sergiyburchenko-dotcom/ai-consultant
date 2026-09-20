@@ -32,8 +32,18 @@ export class ApiClient {
   }
 
   buildUrl(path: string, params?: Record<string, string | number | boolean | undefined>): string {
-    const base = this.baseUrl || (typeof window !== "undefined" ? window.location.origin : "");
-    const url = new URL(path.startsWith("/") ? path : `/${path}`, base);
+    const rawBase = this.baseUrl || "";
+    let url: URL;
+
+    if (rawBase.startsWith("http")) {
+      url = new URL(path.startsWith("/") ? path : `/${path}`, rawBase);
+    } else {
+      const origin = typeof window !== "undefined" ? window.location.origin : "http://localhost";
+      const prefix = rawBase.endsWith("/") ? rawBase.slice(0, -1) : rawBase;
+      const suffix = path.startsWith("/") ? path : `/${path}`;
+      url = new URL(prefix + suffix, origin);
+    }
+
     if (params) {
       Object.entries(params).forEach(([k, v]) => {
         if (v !== undefined && v !== null) url.searchParams.set(k, String(v));
@@ -42,14 +52,13 @@ export class ApiClient {
     return url.toString();
   }
 
-  async request<T = unknown>(path: string, options: RequestOptions = {}): Promise<T> {
+  async request<T = unknown>(path: string, options: RequestOptions = {}, isUpload = false): Promise<T> {
     const { timeout = DEFAULT_TIMEOUT, params, baseUrl: _, ...fetchOptions } = options;
 
     const url = this.buildUrl(path, params);
-    const headers: Record<string, string> = {
-      ...this.defaultHeaders,
-      ...(fetchOptions.headers as Record<string, string> | undefined),
-    };
+    const headers: Record<string, string> = isUpload
+      ? { Accept: "application/json", ...(fetchOptions.headers as Record<string, string> | undefined) }
+      : { ...this.defaultHeaders, ...(fetchOptions.headers as Record<string, string> | undefined) };
     if (this.token) headers["Authorization"] = `Bearer ${this.token}`;
 
     const controller = new AbortController();
@@ -115,23 +124,23 @@ export class ApiClient {
     return this.request<T>(path, { method: "DELETE" });
   }
   upload<T = unknown>(path: string, formData: FormData) {
-    return this.request<T>(path, { method: "POST", body: formData, headers: {} });
+    return this.request<T>(path, { method: "POST", body: formData, headers: {} as Record<string, string> }, true);
   }
 }
 
 // Singleton instances
 export const backendClient = new ApiClient(
-  process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:8000",
+  process.env.NEXT_PUBLIC_BACKEND_URL || "",
 );
 export const avatarClient = new ApiClient(
-  process.env.NEXT_PUBLIC_AVATAR_SERVICE_URL || "http://localhost:8001",
+  process.env.NEXT_PUBLIC_AVATAR_SERVICE_URL || "/avatar",
 );
 export const sttClient = new ApiClient(
-  process.env.NEXT_PUBLIC_STT_SERVICE_URL || "http://localhost:8002",
+  process.env.NEXT_PUBLIC_STT_SERVICE_URL || "/stt",
 );
 export const ttsClient = new ApiClient(
-  process.env.NEXT_PUBLIC_TTS_SERVICE_URL || "http://localhost:8003",
+  process.env.NEXT_PUBLIC_TTS_SERVICE_URL || "/tts",
 );
 export const llmClient = new ApiClient(
-  process.env.NEXT_PUBLIC_LLM_SERVICE_URL || "http://localhost:8004",
+  process.env.NEXT_PUBLIC_LLM_SERVICE_URL || "",
 );

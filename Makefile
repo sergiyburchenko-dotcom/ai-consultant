@@ -119,8 +119,8 @@ init-db: ## Ініціалізувати PostgreSQL
 
 init-kb: ## Ініціалізувати Knowledge Base (ChromaDB)
 	@echo "$(GREEN)→ Ініціалізація Knowledge Base...$(RESET)"
-	@docker compose exec backend python -m knowledge.ingestion 2>/dev/null || \
-		echo "$(YELLOW)⚠ KB ingestion script not implemented yet. Will run when code is ready.$(RESET)"
+	@docker compose exec orchestrator python -m shared.kb_ingest 2>/dev/null || \
+		echo "$(YELLOW)⚠ KB ingestion failed. Check orchestrator logs.$(RESET)"
 	@echo "$(GREEN)✓ Knowledge Base готова$(RESET)"
 
 # ============================================

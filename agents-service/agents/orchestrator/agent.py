@@ -1,19 +1,16 @@
 """Orchestrator agent (Google ADK-style with routing)."""
-import json
-import re
-from typing import Any, AsyncGenerator, Dict, List, Optional
+from collections.abc import AsyncGenerator
+from typing import Any
 
-from shared.a2a.message import A2AMessage, Role
-from shared.a2a.task import Task, TaskState
-from shared.config import settings
-from shared.llm_client import llm_client
-from shared.logging import get_logger
 from agents.base.agent import AgentContext, BaseAgent
-from agents.base.tools import Tool, tool
+from agents.base.tools import tool
 from agents.orchestrator.config import SPECIALIST_AGENTS
 from agents.orchestrator.coordinator import multi_agent_coordinator
 from agents.orchestrator.router import intent_router
 from agents.orchestrator.system_prompt import ORCHESTRATOR_SYSTEM_PROMPT
+from shared.a2a.message import A2AMessage
+from shared.config import settings
+from shared.logging import get_logger
 
 logger = get_logger(__name__)
 
@@ -53,7 +50,7 @@ class OrchestratorAgent(BaseAgent):
             name="route_to_agent",
             description="Route a user query to a specialist agent by domain. Returns the agent's response.",
         )
-        async def route_to_agent(query: str, domain: str) -> Dict[str, Any]:
+        async def route_to_agent(query: str, domain: str) -> dict[str, Any]:
             """Route query to specialist agent.
 
             Args:
@@ -71,7 +68,7 @@ class OrchestratorAgent(BaseAgent):
             name="list_agents",
             description="List all available specialist agents with their capabilities.",
         )
-        async def list_agents() -> List[Dict[str, str]]:
+        async def list_agents() -> list[dict[str, str]]:
             """List specialist agents."""
             return [
                 {
@@ -88,9 +85,9 @@ class OrchestratorAgent(BaseAgent):
         )
         async def escalate_to_human(
             question: str,
-            user_email: Optional[str] = None,
-            context: Optional[str] = None,
-        ) -> Dict[str, Any]:
+            user_email: str | None = None,
+            context: str | None = None,
+        ) -> dict[str, Any]:
             """Create support ticket for human handoff."""
             try:
                 from shared.http_client import HTTPClient
@@ -171,14 +168,24 @@ class OrchestratorAgent(BaseAgent):
         self,
         message: A2AMessage,
         context: AgentContext,
-    ) -> AsyncGenerator[Dict[str, Any], None]:
-        """Stream response (delegates to non-streaming run for simplicity)."""
+    ) -> AsyncGenerator[dict[str, Any], None]:
+        """Stream response with true token-level streaming from specialist."""
         user_text = message.text_content()
+        session_id = context.session_id
+
+        logger.info("orchestrator_stream_start", session_id=session_id, query_length=len(user_text))
 
         yield {"type": "status", "state": "analyzing", "message": "Аналізую питання..."}
 
-        # Route
+        # 1. Route intent
         agent, confidence, reasoning = await intent_router.route(user_text)
+
+        logger.info(
+            "intent_routed_stream",
+            agent=agent.domain,
+            confidence=confidence,
+            reasoning=reasoning,
+        )
 
         yield {
             "type": "routing",
@@ -187,38 +194,49 @@ class OrchestratorAgent(BaseAgent):
             "reasoning": reasoning,
         }
 
+        if confidence < 0.4:
+            agent = next(a for a in SPECIALIST_AGENTS if a.domain == "faq")
+
         yield {
             "type": "status",
             "state": "calling_agent",
             "message": f"Звертаюсь до {agent.name}...",
         }
 
-        # Call agent
-        result = await multi_agent_coordinator.call_agent(agent, user_text, context.session_id)
-
-        if result.get("success") and result.get("text"):
-            # Stream the response in chunks
-            text = result["text"]
-            chunk_size = 20
-            for i in range(0, len(text), chunk_size):
-                chunk = text[i:i + chunk_size]
-                yield {
-                    "type": "content",
-                    "delta": chunk,
-                    "accumulated": text[: i + len(chunk)],
-                }
-        else:
-            error_msg = result.get("error", "Unknown error")
+        # 2. Stream from specialist via A2A tasks/sendSubscribe
+        accumulated = ""
+        agent_name = agent.domain
+        try:
+            async for chunk in multi_agent_coordinator.call_agent_streaming(
+                agent, user_text, session_id
+            ):
+                if chunk["type"] == "content":
+                    accumulated = chunk.get("accumulated", accumulated + chunk.get("text", ""))
+                    yield {
+                        "type": "content",
+                        "delta": chunk.get("text", ""),
+                        "accumulated": accumulated,
+                    }
+                elif chunk["type"] == "final":
+                    accumulated = chunk.get("text", accumulated)
+                    agent_name = chunk.get("agent", agent.domain)
+                elif chunk["type"] == "done":
+                    break
+        except Exception as e:
+            logger.error("stream_specialist_failed", error=str(e), agent=agent.domain)
+            accumulated = (
+                f"Вибачте, сталася помилка при зверненні до {agent.name}. "
+                f"Спробуйте переформулювати."
+            )
             yield {
                 "type": "content",
-                "delta": f"Вибачте, сталася помилка: {error_msg}",
-                "accumulated": error_msg,
+                "delta": accumulated,
+                "accumulated": accumulated,
             }
 
         yield {
             "type": "done",
-            "agent": agent.domain,
-            "elapsed": result.get("elapsed"),
+            "agent": agent_name,
         }
 
 
