@@ -184,21 +184,23 @@ jobs:
     steps:
       - name: Report status
         run: |
-          echo "## Deploy Summary" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "| Service | Status |" >> $GITHUB_STEP_SUMMARY
-          echo "|---------|--------|" >> $GITHUB_STEP_SUMMARY
-          echo "| Backend | ${{ needs.build-and-push.result }} |" >> $GITHUB_STEP_SUMMARY
-          echo "| LLM Service | ${{ needs.build-and-push.result }} |" >> $GITHUB_STEP_SUMMARY
-          echo "| STT Service | ${{ needs.build-and-push.result }} |" >> $GITHUB_STEP_SUMMARY
-          echo "| TTS Service | ${{ needs.build-and-push.result }} |" >> $GITHUB_STEP_SUMMARY
-          echo "| Avatar Service | ${{ needs.build-and-push.result }} |" >> $GITHUB_STEP_SUMMARY
-          echo "| Agents Service (base) | ${{ needs.build-and-push.result }} |" >> $GITHUB_STEP_SUMMARY
-          echo "| Frontend | ${{ needs.build-and-push.result }} |" >> $GITHUB_STEP_SUMMARY
-          echo "| Specialist Agents (5x) | ${{ needs.build-agents-variants.result }} |" >> $GITHUB_STEP_SUMMARY
-          echo "| Orchestrator | ${{ needs.build-orchestrator.result }} |" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "Images: ghcr.io/${{ env.IMAGE_PREFIX }}/*" >> $GITHUB_STEP_SUMMARY
+          {
+            echo "## Deploy Summary"
+            echo ""
+            echo "| Service | Status |"
+            echo "|---------|--------|"
+            echo "| Backend | ${{ needs.build-and-push.result }} |"
+            echo "| LLM Service | ${{ needs.build-and-push.result }} |"
+            echo "| STT Service | ${{ needs.build-and-push.result }} |"
+            echo "| TTS Service | ${{ needs.build-and-push.result }} |"
+            echo "| Avatar Service | ${{ needs.build-and-push.result }} |"
+            echo "| Agents Service (base) | ${{ needs.build-and-push.result }} |"
+            echo "| Frontend | ${{ needs.build-and-push.result }} |"
+            echo "| Specialist Agents (5x) | ${{ needs.build-agents-variants.result }} |"
+            echo "| Orchestrator | ${{ needs.build-orchestrator.result }} |"
+            echo ""
+            echo "Images: ghcr.io/${{ env.IMAGE_PREFIX }}/*"
+          } >> "$GITHUB_STEP_SUMMARY"
 
   # ==================== Telegram Notification ====================
   # Optional: notify on deploy completion via Telegram.
@@ -210,9 +212,10 @@ jobs:
     name: Telegram Notify
     runs-on: ubuntu-latest
     needs: [build-and-push, build-agents-variants, build-orchestrator]
-    if: always() && (env.TELEGRAM_BOT_TOKEN != '')
+    if: always()
     steps:
       - name: Send Telegram notification
+        if: env.TELEGRAM_BOT_TOKEN != ''
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
