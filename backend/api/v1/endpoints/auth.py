@@ -66,7 +66,7 @@ async def register(
         phone=data.phone,
         role=data.role,
         language=data.language,
-        extra_metadata={"password_hash": hash_password(data.password)},
+        password_hash=hash_password(data.password),
     )
 
     db.add(user)
@@ -90,7 +90,7 @@ async def login(
         raise AuthenticationError("Invalid email or password")
 
     # Verify password
-    password_hash = user.extra_metadata.get("password_hash")
+    password_hash = user.password_hash
     if not password_hash or not verify_password(data.password, password_hash):
         raise AuthenticationError("Invalid email or password")
 
