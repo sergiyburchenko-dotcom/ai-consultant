@@ -10,7 +10,8 @@ set -uo pipefail
 
 CREDS_FILE="/etc/ai-consultant/telegram.env"
 PROJECT_DIR="${PROJECT_DIR:-/opt/ai-consultant}"
-REPORT_FILE="/tmp/daily-report-$(date +%Y%m%d).md"
+# mktemp: never collides with stale files from other users/runs (P8-S1 fix)
+REPORT_FILE="$(mktemp /tmp/daily-report-XXXXXX.md)"
 
 if [ -f "$CREDS_FILE" ]; then
   set -a
