@@ -239,13 +239,6 @@ jobs:
         uses: github/codeql-action/init@v3
         with:
           languages: ${{ matrix.language }}
-          # Exclude generated / vendor code
-          paths-ignore: |
-            **/node_modules/**
-            **/__pycache__/**
-            **/.next/**
-            **/data/**
-            **/chroma_data/**
       - name: Perform CodeQL Analysis
         # continue-on-error: CodeQL analyze step may fail on Dependabot PRs
         # due to read-only GITHUB_TOKEN (can't write to Security tab).

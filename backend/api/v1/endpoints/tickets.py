@@ -130,7 +130,7 @@ async def update_ticket(
     if data.status is not None:
         ticket.status = data.status
         if data.status == TicketStatus.RESOLVED:
-            ticket.resolved_at = datetime.now(timezone.utc)
+            ticket.resolved_at = datetime.now(timezone.utc).replace(tzinfo=None)
     if data.priority is not None:
         ticket.priority = data.priority
     if data.assigned_to is not None:

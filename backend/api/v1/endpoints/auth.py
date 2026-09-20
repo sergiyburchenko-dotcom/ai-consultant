@@ -97,8 +97,8 @@ async def login(
     if not user.is_active:
         raise AuthenticationError("User is inactive")
 
-    # Update last seen
-    user.last_seen_at = datetime.now(timezone.utc)
+    # Update last seen (column is TIMESTAMP WITHOUT TIME ZONE -> naive UTC)
+    user.last_seen_at = datetime.now(timezone.utc).replace(tzinfo=None)
     await db.commit()
     await db.refresh(user)
 
