@@ -1,4 +1,6 @@
 """Embedding service (nomic-embed-text via Ollama/LiteLLM)."""
+import asyncio
+import contextlib
 import math
 
 import httpx
@@ -25,14 +27,28 @@ class EmbeddingService:
         self.model = settings.EMBEDDING_MODEL
         self.dim = settings.EMBEDDING_DIM
         self._client: httpx.AsyncClient | None = None
+        self._loop: asyncio.AbstractEventLoop | None = None
 
     async def _get_client(self) -> httpx.AsyncClient:
-        if self._client is None or self._client.is_closed:
+        # httpx clients bind to the creating event loop: recreate after restart
+        try:
+            running = asyncio.get_running_loop()
+        except RuntimeError:
+            running = None
+        if (
+            self._client is None
+            or self._client.is_closed
+            or (running is not None and self._loop is not None and running is not self._loop)
+        ):
+            if self._client is not None and not self._client.is_closed:
+                with contextlib.suppress(Exception):
+                    await self._client.aclose()
             self._client = httpx.AsyncClient(
                 base_url=self.base_url,
                 timeout=httpx.Timeout(30.0, connect=5.0),
                 limits=httpx.Limits(max_connections=20),
             )
+            self._loop = running
         return self._client
 
     async def close(self):

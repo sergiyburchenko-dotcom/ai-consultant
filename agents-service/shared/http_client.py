@@ -1,5 +1,6 @@
 """HTTP client for inter-service communication."""
 import asyncio
+import contextlib
 from typing import Any
 
 import httpx
@@ -23,9 +24,22 @@ class HTTPClient:
         self.timeout = timeout
         self.max_retries = max_retries
         self._client: httpx.AsyncClient | None = None
+        self._loop: asyncio.AbstractEventLoop | None = None
 
     async def _get_client(self) -> httpx.AsyncClient:
-        if self._client is None or self._client.is_closed:
+        # httpx clients bind to the creating event loop: recreate after restart
+        try:
+            running = asyncio.get_running_loop()
+        except RuntimeError:
+            running = None
+        if (
+            self._client is None
+            or self._client.is_closed
+            or (running is not None and self._loop is not None and running is not self._loop)
+        ):
+            if self._client is not None and not self._client.is_closed:
+                with contextlib.suppress(Exception):
+                    await self._client.aclose()
             self._client = httpx.AsyncClient(
                 base_url=self.base_url,
                 timeout=httpx.Timeout(self.timeout, connect=5.0),
@@ -35,6 +49,7 @@ class HTTPClient:
                     "User-Agent": "agents-service/1.0",
                 },
             )
+            self._loop = running
         return self._client
 
     async def close(self):

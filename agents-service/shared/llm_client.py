@@ -1,4 +1,6 @@
 """LLM client (Ollama via OpenAI-compatible API)."""
+import asyncio
+import contextlib
 import json
 from collections.abc import AsyncGenerator
 from typing import Any
@@ -19,14 +21,28 @@ class LLMClient:
         self.model = settings.LLM_MODEL
         self.timeout = settings.LLM_TIMEOUT
         self._client: httpx.AsyncClient | None = None
+        self._loop: asyncio.AbstractEventLoop | None = None
 
     async def _get_client(self) -> httpx.AsyncClient:
-        if self._client is None or self._client.is_closed:
+        # httpx clients bind to the creating event loop: recreate after restart
+        try:
+            running = asyncio.get_running_loop()
+        except RuntimeError:
+            running = None
+        if (
+            self._client is None
+            or self._client.is_closed
+            or (running is not None and self._loop is not None and running is not self._loop)
+        ):
+            if self._client is not None and not self._client.is_closed:
+                with contextlib.suppress(Exception):
+                    await self._client.aclose()
             self._client = httpx.AsyncClient(
                 base_url=self.base_url,
                 timeout=httpx.Timeout(self.timeout, connect=10.0),
                 limits=httpx.Limits(max_connections=50, max_keepalive_connections=10),
             )
+            self._loop = running
         return self._client
 
     async def close(self):

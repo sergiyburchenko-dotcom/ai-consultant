@@ -1,4 +1,6 @@
 """HTTP client base class."""
+import asyncio
+import contextlib
 
 import httpx
 from tenacity import (
@@ -28,6 +30,7 @@ class BaseHTTPClient:
         self.max_retries = max_retries
         self.headers = headers or {}
         self._client: httpx.AsyncClient | None = None
+        self._loop: asyncio.AbstractEventLoop | None = None
 
     async def __aenter__(self):
         await self.connect()
@@ -37,8 +40,18 @@ class BaseHTTPClient:
         await self.close()
 
     async def connect(self):
-        """Open HTTP client."""
-        if self._client is None:
+        """Open HTTP client (recreates after event-loop restart)."""
+        try:
+            running = asyncio.get_running_loop()
+        except RuntimeError:
+            running = None
+        if (
+            self._client is None
+            or (running is not None and self._loop is not None and running is not self._loop)
+        ):
+            if self._client is not None:
+                with contextlib.suppress(Exception):
+                    await self._client.aclose()
             self._client = httpx.AsyncClient(
                 base_url=self.base_url,
                 timeout=self.timeout,
@@ -48,6 +61,7 @@ class BaseHTTPClient:
                     max_keepalive_connections=20,
                 ),
             )
+            self._loop = running
             logger.info("http_client_connected", base_url=self.base_url)
 
     async def close(self):
@@ -55,7 +69,8 @@ class BaseHTTPClient:
         if self._client:
             await self._client.aclose()
             self._client = None
-            logger.info("http_client_closed")
+        self._loop = None
+        logger.info("http_client_closed")
 
     async def _request(
         self,
@@ -64,8 +79,7 @@ class BaseHTTPClient:
         **kwargs,
     ) -> httpx.Response:
         """Make HTTP request with retry."""
-        if not self._client:
-            await self.connect()
+        await self.connect()  # no-op unless client missing or loop changed
 
         @retry(
             retry=retry_if_exception_type((httpx.RequestError, httpx.HTTPStatusError)),
