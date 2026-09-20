@@ -101,8 +101,6 @@ services:
         TTS_SERVICE_URL: "http://tts-service:8003"
         MEDIASOUP_SERVICE_URL: "http://mediasoup-service:4000"
     container_name: ai-consultant-frontend
-    ports:
-      - "3000:3000"
     environment:
       - NEXT_PUBLIC_API_URL=${API_URL:-http://localhost/api}
       - NEXT_PUBLIC_AVATAR_URL=${AVATAR_URL:-http://localhost/avatar}
@@ -186,8 +184,6 @@ services:
       context: ./agents-service
       dockerfile: Dockerfile.orchestrator
     container_name: ai-consultant-orchestrator
-    ports:
-      - "8000:8000"
     env_file: .env
     environment:
       - AGENT_NAME=orchestrator
@@ -465,9 +461,6 @@ services:
     expose:
       - "11434"
       - "8004"
-    ports:
-      - "11434:11434"
-      - "8004:8004"
     networks:
       - agent-network
     healthcheck:
@@ -505,8 +498,6 @@ services:
       - CORS_ORIGINS=["http://localhost:3000","http://localhost","http://31.128.183.2"]
     volumes:
       - whisper-data:/app/models
-    ports:
-      - "8002:8002"
     networks:
       - agent-network
     healthcheck:
@@ -537,8 +528,6 @@ services:
       - DEVICE=cpu
       - SAMPLE_RATE=48000
       - CORS_ORIGINS=["http://localhost:3000","http://localhost","http://31.128.183.2"]
-    ports:
-      - "8003:8003"
     networks:
       - agent-network
     healthcheck:
@@ -574,8 +563,6 @@ services:
     volumes:
       - avatar-models:/app/models
       - ./avatar-service/assets:/app/assets
-    ports:
-      - "8001:8001"
     depends_on:
       - mediasoup-service
     networks:
@@ -618,7 +605,6 @@ services:
       - TURN_USERNAME=consultant
       - TURN_CREDENTIAL=consultant123
     ports:
-      - "4000:4000"
       - "10000-10100:10000-10100/udp"
     networks:
       - agent-network
@@ -657,8 +643,6 @@ services:
     volumes:
       - vrm-generator-cache:/workspace/cache
       - vrm-generator-output:/workspace/output
-    ports:
-      - "8010:8010"
     networks:
       - agent-network
     healthcheck:
@@ -772,8 +756,6 @@ services:
       - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ./monitoring/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
       - prometheus-data:/prometheus
-    ports:
-      - "9090:9090"
     networks:
       - agent-network
     restart: unless-stopped
@@ -791,8 +773,6 @@ services:
     container_name: ai-consultant-alertmanager
     volumes:
       - ./monitoring/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
-    ports:
-      - "9093:9093"
     networks:
       - agent-network
     restart: unless-stopped
@@ -818,8 +798,6 @@ services:
       - grafana-data:/var/lib/grafana
       - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
       - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
-    ports:
-      - "3001:3000"
     networks:
       - agent-network
     restart: unless-stopped
@@ -846,8 +824,6 @@ services:
       - /proc:/host/proc:ro
       - /sys:/host/sys:ro
       - /:/rootfs:ro
-    ports:
-      - "9101:9100"
     networks:
       - agent-network
     restart: unless-stopped
@@ -864,8 +840,6 @@ services:
   nvidia-gpu-exporter:
     image: nvidia/dcgm-exporter:latest
     container_name: ai-consultant-nvidia-gpu-exporter
-    ports:
-      - "9445:9400"
     networks:
       - agent-network
     restart: unless-stopped
@@ -895,8 +869,6 @@ services:
       - /sys:/sys:ro
       - /var/lib/docker/:/var/lib/docker:ro
       - /dev/disk/:/dev/disk:ro
-    ports:
-      - "8080:8080"
     networks:
       - agent-network
     restart: unless-stopped
@@ -915,8 +887,6 @@ services:
     environment:
       - REDIS_ADDR=redis://redis:6379
       - REDIS_PASSWORD=${REDIS_PASSWORD:-changeme}
-    ports:
-      - "9121:9121"
     networks:
       - agent-network
     restart: unless-stopped
@@ -934,8 +904,6 @@ services:
     container_name: ai-consultant-postgres-exporter
     environment:
       - DATA_SOURCE_NAME=postgresql://${POSTGRES_USER:-consultant}:${POSTGRES_PASSWORD:-consultant}@postgres:5432/${POSTGRES_DB:-consultant}?sslmode=disable
-    ports:
-      - "9187:9187"
     networks:
       - agent-network
     restart: unless-stopped
@@ -978,8 +946,6 @@ services:
     container_name: ai-consultant-nginx-exporter
     command:
       - '--nginx.scrape-uri=http://nginx:80/stub_status'
-    ports:
-      - "9113:9113"
     networks:
       - agent-network
     restart: unless-stopped

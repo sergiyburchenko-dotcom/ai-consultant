@@ -1,0 +1,55 @@
+# DIAGNOSTICS ONLY — do NOT apply permanently.
+# Re-exposes internal ports on the host for debugging/E2E tests, then remove:
+#   docker compose -f docker-compose.yml -f docker-compose.maint.yml up -d <service>
+#   ... diagnose ...
+#   docker compose up -d <service>   # back to locked-down base
+services:
+  frontend:
+    ports:
+      - "3000:3000"
+  orchestrator:
+    ports:
+      - "8000:8000"
+  llm-service:
+    ports:
+      - "11434:11434"
+      - "8004:8004"
+  stt-service:
+    ports:
+      - "8002:8002"
+  tts-service:
+    ports:
+      - "8003:8003"
+  avatar-service:
+    ports:
+      - "8001:8001"
+  vrm-generator:
+    ports:
+      - "8010:8010"
+  prometheus:
+    ports:
+      - "9090:9090"
+  alertmanager:
+    ports:
+      - "9093:9093"
+  grafana:
+    ports:
+      - "3001:3000"
+  node-exporter:
+    ports:
+      - "9101:9100"
+  nvidia-gpu-exporter:
+    ports:
+      - "9445:9400"
+  cadvisor:
+    ports:
+      - "8080:8080"
+  redis-exporter:
+    ports:
+      - "9121:9121"
+  postgres-exporter:
+    ports:
+      - "9187:9187"
+  nginx-exporter:
+    ports:
+      - "9113:9113"
