@@ -1,7 +1,12 @@
-"""LivePortrait wrapper for audio-driven avatar animation."""
+"""LivePortrait wrapper for audio-driven avatar animation.
+
+Uses LivePortrait's low-level wrapper for frame-by-frame animation
+with synthetic motion derived from audio energy.
+"""
+import os
+import sys
 import time
-from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 import numpy as np
 
@@ -11,26 +16,32 @@ from core.logging import get_logger
 
 logger = get_logger(__name__)
 
+# Add LivePortrait to path
+LIVEPORTRAIT_DIR = "/app/models/liveportrait"
+if LIVEPORTRAIT_DIR not in sys.path:
+    sys.path.insert(0, LIVEPORTRAIT_DIR)
+
 
 class LivePortraitWrapper:
     """
     Wrapper around LivePortrait for audio-driven avatar animation.
 
-    LivePortrait: Real-time Audio-Driven Portrait Animation
-    https://github.com/Winfredy/SadTalker
+    Uses the low-level LivePortraitWrapper from the LivePortrait repo
+    to load models and perform warping/decoding.
 
-    Pipeline:
-    1. Extract source image features (appearance)
-    2. Extract audio features (Wav2Lip or keypoints)
-    3. Generate motion (expression + head pose)
-    4. Warp + Decode → animated frames
-    5. Combine frames → video
+    For audio-driven animation:
+    1. Load source image and extract appearance features
+    2. Generate synthetic motion keypoints from audio energy
+    3. Warp and decode each frame using appearance + motion
+    4. Stitch and paste back to original frame
     """
 
     def __init__(self):
-        self.model = None
-        self.model_type: str = "liveportrait"  # or "wav2lip"
-        self.device: Optional[str] = None
+        self.lp_wrapper = None  # LivePortrait's low-level wrapper
+        self.inference_cfg = None
+        self.crop_cfg = None
+        self.cropper = None
+        self.device: str | None = None
         self._loaded = False
 
     async def load(self) -> None:
@@ -49,30 +60,25 @@ class LivePortraitWrapper:
 
             # Set CUDA device
             if settings.DEVICE == "cuda" and settings.CUDA_VISIBLE_DEVICES:
-                import os
                 os.environ["CUDA_VISIBLE_DEVICES"] = settings.CUDA_VISIBLE_DEVICES
 
-            # Try to load LivePortrait
-            # In real implementation, this would:
-            # 1. Clone SadTalker / LivePortrait repo
-            # 2. Load appearance extractor
-            # 3. Load motion extractor
-            # 4. Load warping network
-            # 5. Load decoder
-            try:
-                from liveportrait import LivePortrait  # hypothetical import
-                self.model = LivePortrait(
-                    model_dir=settings.LIVEPORTRAIT_MODEL_DIR,
-                    device=settings.DEVICE,
-                    use_half=settings.LIVEPORTRAIT_USE_HALF_PRECISION,
-                )
-            except ImportError:
-                # Fallback: use a simulated implementation
-                logger.warning(
-                    "liveportrait_not_installed",
-                    message="LivePortrait not available, using simulated implementation",
-                )
-                self.model = self._create_simulation()
+            # Import LivePortrait components
+            from src.config.crop_config import CropConfig
+            from src.config.inference_config import InferenceConfig
+            from src.live_portrait_wrapper import LivePortraitWrapper as LPLowLevel
+            from src.utils.cropper import Cropper
+
+            # Create configs
+            self.inference_cfg = InferenceConfig()
+            self.inference_cfg.flag_use_half_precision = settings.LIVEPORTRAIT_USE_HALF_PRECISION
+            if settings.DEVICE == "cpu":
+                self.inference_cfg.flag_force_cpu = True
+
+            self.crop_cfg = CropConfig()
+
+            # Initialize low-level wrapper (loads all models to GPU)
+            self.lp_wrapper = LPLowLevel(inference_cfg=self.inference_cfg)
+            self.cropper = Cropper(crop_cfg=self.crop_cfg)
 
             self.device = settings.DEVICE
             self._loaded = True
@@ -82,76 +88,35 @@ class LivePortraitWrapper:
                 "liveportrait_loaded",
                 device=self.device,
                 elapsed_seconds=round(elapsed, 2),
+                half_precision=self.inference_cfg.flag_use_half_precision,
             )
 
         except Exception as e:
             logger.error("liveportrait_load_failed", error=str(e))
-            raise ModelLoadError(f"Failed to load LivePortrait: {str(e)}")
-
-    def _create_simulation(self):
-        """Create a simulation/fallback model when LivePortrait is not installed."""
-        class SimulatedLivePortrait:
-            """Simulated LivePortrait for development."""
-
-            def __init__(self):
-                self.initialized = True
-
-            async def animate(
-                self,
-                source_image: np.ndarray,
-                driving_frames: np.ndarray,
-                audio_features: Optional[np.ndarray] = None,
-                relative_motion: bool = True,
-                paste_back: bool = True,
-            ) -> np.ndarray:
-                """Simulate animation by morphing source image."""
-                # In simulation mode, just return source image repeated
-                n_frames = len(driving_frames) if driving_frames is not None else 25
-                frames = []
-                h, w = source_image.shape[:2]
-
-                for i in range(n_frames):
-                    # Subtle motion simulation
-                    phase = (i / n_frames) * 2 * np.pi
-                    scale = 1.0 + 0.02 * np.sin(phase * 0.5)
-                    dx = int(2 * np.sin(phase))
-                    dy = int(2 * np.cos(phase * 0.7))
-
-                    M = np.array([
-                        [scale, 0, dx],
-                        [0, scale, dy],
-                    ], dtype=np.float32)
-
-                    import cv2
-                    frame = cv2.warpAffine(
-                        source_image, M, (w, h),
-                        borderMode=cv2.BORDER_REPLICATE,
-                    )
-                    frames.append(frame)
-
-                return np.array(frames)
-
-        return SimulatedLivePortrait()
+            raise ModelLoadError(f"Failed to load LivePortrait: {e!s}") from e
 
     async def animate(
         self,
         source_image: np.ndarray,
-        driving_audio: Optional[np.ndarray] = None,
-        driving_frames: Optional[np.ndarray] = None,
+        driving_audio: np.ndarray | None = None,
+        driving_frames: np.ndarray | None = None,
         audio_sample_rate: int = 16000,
         fps: int = 25,
         resolution: str = "512x512",
         relative_motion: bool = True,
-        paste_back: bool = True,
+        paste_back: bool = False,
         enhance_lipsync: bool = True,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """
-        Animate source image using driving audio/video.
+        Animate source image using driving audio.
+
+        Generates synthetic head motion from audio energy and uses
+        LivePortrait models for warping and decoding.
 
         Args:
-            source_image: source avatar image (H, W, 3) RGB
-            driving_audio: audio waveform (samples,) float32
-            driving_frames: optional driving video frames
+            source_image: source avatar image (H, W, 3) RGB uint8
+            driving_audio: audio waveform (samples,) float32 in [-1, 1]
+            driving_frames: optional driving video frames (not used for audio)
             audio_sample_rate: audio sample rate
             fps: output frames per second
             resolution: output resolution
@@ -174,46 +139,129 @@ class LivePortraitWrapper:
         start = time.time()
 
         try:
+            import cv2
+            import torch
+
             # Parse resolution
-            w, h = self._parse_resolution(resolution)
-            source_resized = self._resize_image(source_image, (w, h))
+            out_w, out_h = self._parse_resolution(resolution)
 
-            # Generate driving frames from audio
+            # Prepare source image
+            source_rgb = cv2.cvtColor(source_image, cv2.COLOR_BGR2RGB) if source_image.shape[2] == 3 else source_image
+
+            # Crop and detect face from source
+            source_crop_result = self.cropper.crop_source_image(source_rgb, self.crop_cfg)
+            if source_crop_result is None:
+                raise AnimationError("No face detected in source image")
+
+            # Cropper returns dict with keys:
+            # M_o2c, M_c2o, img_crop, pt_crop, img_crop_256x256, lmk_crop, lmk_crop_256x256
+            if isinstance(source_crop_result, dict):
+                source_256 = source_crop_result["img_crop_256x256"]
+                source_lmk = source_crop_result["lmk_crop_256x256"]
+                source_crop_result["M_o2c"]
+                M_c2o = source_crop_result["M_c2o"]
+                source_crop_bgr = source_crop_result["img_crop"]
+            else:
+                source_crop_bgr = source_crop_result[0] if isinstance(source_crop_result, list | tuple) else source_crop_result
+                source_lmk = source_crop_result[1] if isinstance(source_crop_result, list | tuple) and len(source_crop_result) > 1 else None
+                source_256 = cv2.resize(source_crop_bgr, (256, 256))
+                M_c2o = None
+
+            # Prepare source tensor
+            x_s = self.lp_wrapper.prepare_source(source_256)
+
+            # Extract source keypoints info
+            x_s_info = self.lp_wrapper.get_kp_info(x_s)
+            x_s_transformed = self.lp_wrapper.transform_keypoint(x_s_info)
+
+            # Extract appearance feature
+            feature_3d = self.lp_wrapper.extract_feature_3d(x_s)
+
+            # Calculate number of frames from audio
             if driving_audio is not None:
-                driving_frames = await self._audio_to_motion_frames(
-                    audio=driving_audio,
-                    sample_rate=audio_sample_rate,
-                    fps=fps,
-                    n_frames=int(len(driving_audio) / audio_sample_rate * fps),
-                )
+                audio_duration = len(driving_audio) / audio_sample_rate
+                n_frames = max(1, int(audio_duration * fps))
+            else:
+                n_frames = 25
 
-            # Animate
-            frames = await self.model.animate(
-                source_image=source_resized,
-                driving_frames=driving_frames,
-                audio_features=driving_audio,
-                relative_motion=relative_motion,
-                paste_back=paste_back,
+            # Generate synthetic motion from audio
+            motion_params = self._audio_to_motion(
+                audio=driving_audio,
+                sample_rate=audio_sample_rate,
+                fps=fps,
+                n_frames=n_frames,
             )
 
-            # Optional lip-sync enhancement
-            if enhance_lipsync and settings.USE_WAV2LIP and driving_audio is not None:
-                frames = await self._enhance_lipsync(
-                    frames=frames,
-                    audio=driving_audio,
-                    sample_rate=audio_sample_rate,
-                )
+            # Convert motion params to tensors on the same device
+            device = x_s.device
+            motion_params_t = {}
+            for k, v in motion_params.items():
+                if isinstance(v, np.ndarray):
+                    motion_params_t[k] = torch.from_numpy(v).float().to(device)
+                else:
+                    motion_params_t[k] = v
+
+            # Animate each frame
+            I_p_lst = []
+            for i in range(n_frames):
+                # Create driving keypoints from synthetic motion
+                x_d_info = {
+                    'scale': x_s_info['scale'] * motion_params_t['scale'][i],
+                    'pitch': x_s_info['pitch'] + motion_params_t['pitch'][i],
+                    'yaw': x_s_info['yaw'] + motion_params_t['yaw'][i],
+                    'roll': x_s_info['roll'] + motion_params_t['roll'][i],
+                    'exp': x_s_info['exp'] + motion_params_t['exp'][i],
+                    't': x_s_info['t'] + motion_params_t['t'][i],
+                    'kp': x_s_info['kp'],
+                }
+
+                # Transform driving keypoint
+                x_d = self.lp_wrapper.transform_keypoint(x_d_info)
+
+                # Warp and decode
+                ret_dct = self.lp_wrapper.warp_decode(feature_3d, x_s_transformed, x_d)
+
+                # Parse output to numpy
+                frame = self.lp_wrapper.parse_output(ret_dct['out'])[0]  # (256, 256, 3)
+
+                # Paste back to original
+                if paste_back:
+                    if M_c2o is not None:
+                        frame = self._paste_back_with_matrix(
+                            frame, source_rgb, M_c2o, source_256.shape[:2]
+                        )
+                    else:
+                        frame = cv2.resize(frame, (source_crop_bgr.shape[1], source_crop_bgr.shape[0]))
+                        frame = self._paste_back(
+                            frame,
+                            source_rgb,
+                            source_lmk,
+                            self.crop_cfg,
+                        )
+
+                I_p_lst.append(frame)
+
+            # Stack frames
+            frames = np.stack(I_p_lst, axis=0)
+
+            # Resize to output resolution
+            if frames.shape[1] != out_h or frames.shape[2] != out_w:
+                frames_resized = np.stack([
+                    cv2.resize(f, (out_w, out_h)) for f in frames
+                ], axis=0)
+            else:
+                frames_resized = frames
 
             # Convert to uint8
-            if frames.dtype != np.uint8:
-                frames = (frames * 255).astype(np.uint8) if frames.max() <= 1.0 else frames.astype(np.uint8)
+            if frames_resized.dtype != np.uint8:
+                frames_resized = (frames_resized * 255).astype(np.uint8) if frames_resized.max() <= 1.0 else frames_resized.astype(np.uint8)
 
-            duration = len(frames) / fps
+            duration = len(frames_resized) / fps
             processing_time = time.time() - start
 
             logger.info(
                 "animation_completed",
-                frame_count=len(frames),
+                frame_count=len(frames_resized),
                 duration=round(duration, 2),
                 processing_time=round(processing_time, 2),
                 resolution=resolution,
@@ -222,171 +270,202 @@ class LivePortraitWrapper:
             )
 
             return {
-                "frames": frames,
+                "frames": frames_resized,
                 "fps": fps,
                 "duration": duration,
-                "frame_count": len(frames),
+                "frame_count": len(frames_resized),
                 "audio_used": driving_audio is not None,
                 "processing_time": processing_time,
                 "resolution": resolution,
             }
 
+        except AnimationError:
+            raise
         except Exception as e:
-            logger.error("animation_failed", error=str(e))
-            raise AnimationError(f"Animation failed: {str(e)}")
+            logger.error("animation_failed", error=str(e), exc_info=True)
+            raise AnimationError(f"Animation failed: {e!s}") from e
 
-    async def _audio_to_motion_frames(
+    def _audio_to_motion(
         self,
-        audio: np.ndarray,
+        audio: np.ndarray | None,
         sample_rate: int,
         fps: int,
         n_frames: int,
-    ) -> np.ndarray:
+    ) -> dict[str, np.ndarray]:
         """
-        Convert audio to motion frames (driving keypoints).
+        Convert audio to synthetic motion parameters (vectorized).
 
-        This is a simplified implementation that:
-        1. Extracts audio energy
-        2. Generates lip-sync mouth shapes
-        3. Adds head pose variation
+        Generates smooth head motion and lip-sync from audio energy.
         """
-        try:
-            import cv2
+        result = {
+            'scale': np.ones(n_frames, dtype=np.float32),
+            'pitch': np.zeros(n_frames, dtype=np.float32),
+            'yaw': np.zeros(n_frames, dtype=np.float32),
+            'roll': np.zeros(n_frames, dtype=np.float32),
+            'exp': np.zeros((n_frames, 3), dtype=np.float32),
+            't': np.zeros((n_frames, 3), dtype=np.float32),
+        }
 
-            # Calculate number of frames from audio duration
-            audio_duration = len(audio) / sample_rate
-            actual_frames = max(1, int(audio_duration * fps))
+        if audio is None or len(audio) == 0:
+            return result
 
-            frames = []
-            for i in range(actual_frames):
-                # Get audio segment for this frame
-                start_sample = int(i * sample_rate / fps)
-                end_sample = int((i + 1) * sample_rate / fps)
-                segment = audio[start_sample:end_sample]
+        # Vectorized: compute energy per frame in one pass
+        samples_per_frame = max(1, int(sample_rate / fps))
+        # Pad audio to fill last frame
+        padded_len = n_frames * samples_per_frame
+        if len(audio) < padded_len:
+            audio = np.pad(audio, (0, padded_len - len(audio)))
+        # Reshape into (n_frames, samples_per_frame) and compute RMS energy
+        audio_matrix = audio[:padded_len].reshape(n_frames, samples_per_frame)
+        energy = np.sqrt(np.mean(audio_matrix ** 2, axis=1)).astype(np.float32)
 
-                # Audio energy (RMS)
-                if len(segment) > 0:
-                    energy = float(np.sqrt(np.mean(segment ** 2)))
-                else:
-                    energy = 0.0
+        # Lip-sync from energy (vectorized)
+        mouth_open = np.clip(energy * 8.0, 0, 1)
+        result['exp'][:, 0] = mouth_open * 0.1   # mouth
+        result['exp'][:, 1] = mouth_open * 0.05  # jaw
 
-                # Simple mouth shape (based on energy)
-                mouth_open = min(1.0, energy * 5)  # Scale energy
-                mouth_width = 0.5 + 0.5 * mouth_open
+        # Time-based head motion (vectorized)
+        t = np.arange(n_frames, dtype=np.float32) / max(1, n_frames)
+        phase = t * 2 * np.pi
 
-                # Head pose (slight movement)
-                phase = i / max(1, actual_frames) * 2 * np.pi
-                head_yaw = 5 * np.sin(phase * 0.3)  # degrees
-                head_pitch = 3 * np.sin(phase * 0.5)
-                head_roll = 2 * np.sin(phase * 0.7)
+        result['yaw'] = (0.05 * np.sin(phase * 0.3)).astype(np.float32)
+        result['pitch'] = (0.03 * np.sin(phase * 0.5)).astype(np.float32)
+        result['roll'] = (0.02 * np.sin(phase * 0.7)).astype(np.float32)
+        result['scale'] = (1.0 + 0.005 * np.sin(phase * 0.2)).astype(np.float32)
+        result['t'][:, 0] = (0.01 * np.sin(phase * 0.4)).astype(np.float32)
+        result['t'][:, 1] = (0.005 * np.cos(phase * 0.6)).astype(np.float32)
 
-                # Create motion keypoints (66 points for face)
-                keypoints = self._generate_keypoints(
-                    head_yaw=head_yaw,
-                    head_pitch=head_pitch,
-                    head_roll=head_roll,
-                    mouth_open=mouth_open,
-                    mouth_width=mouth_width,
-                )
+        # Apply smoothing
+        kernel_size = max(3, fps // 5)
+        if kernel_size % 2 == 0:
+            kernel_size += 1
+        for key in ['yaw', 'pitch', 'roll', 'exp', 't']:
+            if result[key].ndim == 1:
+                result[key] = self._smooth_1d(result[key], kernel_size)
+            else:
+                for c in range(result[key].shape[1]):
+                    result[key][:, c] = self._smooth_1d(result[key][:, c], kernel_size)
 
-                frames.append(keypoints)
-
-            return np.array(frames)
-
-        except ImportError:
-            # Fallback: simple numpy motion
-            return np.zeros((n_frames, 66, 2), dtype=np.float32)
-
-    def _generate_keypoints(
-        self,
-        head_yaw: float = 0.0,
-        head_pitch: float = 0.0,
-        head_roll: float = 0.0,
-        mouth_open: float = 0.0,
-        mouth_width: float = 0.5,
-    ) -> np.ndarray:
-        """Generate 66 face keypoints with motion."""
-        keypoints = np.zeros((66, 2), dtype=np.float32)
-
-        # Simple face template
-        # 0-16: jaw line
-        # 17-21: right eyebrow
-        # 22-26: left eyebrow
-        # 27-30: nose bridge
-        # 31-35: nose tip
-        # 36-41: right eye
-        # 42-47: left eye
-        # 48-67: mouth (outer + inner)
-
-        # Center
-        cx, cy = 128, 128
-
-        # Apply head rotation (simplified)
-        yaw_rad = np.radians(head_yaw)
-        pitch_rad = np.radians(head_pitch)
-        roll_rad = np.radians(head_roll)
-
-        cos_y, sin_y = np.cos(yaw_rad), np.sin(yaw_rad)
-        cos_p, sin_p = np.cos(pitch_rad), np.sin(pitch_rad)
-        cos_r, sin_r = np.cos(roll_rad), np.sin(roll_rad)
-
-        # Jaw line
-        for i in range(17):
-            angle = (i - 8) * 0.1
-            x = cx + 60 * np.sin(angle)
-            y = cy + 60 * np.cos(angle)
-            keypoints[i] = [x, y]
-
-        # Eyebrows
-        for i in range(5):
-            keypoints[17 + i] = [cx - 20 + i * 10, cy - 30]
-            keypoints[22 + i] = [cx - 20 + i * 10, cy - 30]
-
-        # Eyes
-        for i in range(6):
-            angle = i * np.pi / 3
-            keypoints[36 + i] = [cx - 15 + 8 * np.cos(angle), cy - 15 + 5 * np.sin(angle)]
-            keypoints[42 + i] = [cx + 15 + 8 * np.cos(angle), cy - 15 + 5 * np.sin(angle)]
-
-        # Nose
-        for i in range(4):
-            keypoints[27 + i] = [cx, cy - 20 + i * 5]
-        for i in range(5):
-            keypoints[31 + i] = [cx - 5 + i * 2.5, cy]
-
-        # Mouth (20 points)
-        for i in range(20):
-            angle = (i - 10) * 0.3
-            mx = cx + 20 * mouth_width * np.sin(angle)
-            my = cy + 40 + 10 * mouth_open * np.cos(angle)
-            keypoints[48 + i] = [mx, my]
-
-        return keypoints
-
-    async def _enhance_lipsync(
-        self,
-        frames: np.ndarray,
-        audio: np.ndarray,
-        sample_rate: int,
-    ) -> np.ndarray:
-        """Enhance lip-sync with Wav2Lip (optional)."""
-        # In real implementation, this would use Wav2Lip model
-        # For now, just return frames unchanged
-        return frames
+        return result
 
     @staticmethod
-    def _resize_image(image: np.ndarray, target_size: tuple) -> np.ndarray:
-        """Resize image to target size."""
+    def _smooth_1d(signal: np.ndarray, kernel_size: int) -> np.ndarray:
+        """Simple moving average smoothing."""
+        if len(signal) < kernel_size:
+            return signal
+        kernel = np.ones(kernel_size) / kernel_size
+        smoothed = np.convolve(signal, kernel, mode='same')
+        return smoothed.astype(signal.dtype)
+
+    @staticmethod
+    def _get_rotation_matrix(pitch, yaw, roll):
+        """Get rotation matrix from euler angles."""
+        from src.utils.camera import get_rotation_matrix
+        return get_rotation_matrix(pitch, yaw, roll)
+
+    def _paste_back_with_matrix(
+        self,
+        frame_crop: np.ndarray,
+        source_full: np.ndarray,
+        M_c2o: np.ndarray,
+        crop_size: tuple,
+    ) -> np.ndarray:
+        """Paste cropped frame back using the crop-to-original transform matrix."""
         try:
             import cv2
-            return cv2.resize(image, target_size, interpolation=cv2.INTER_AREA)
-        except ImportError:
-            h, w = target_size[1], target_size[0]
-            return np.array(
-                [[image[int(h * y / image.shape[0]), int(w * x / image.shape[1])]
-                  for x in range(w)] for y in range(h)],
-                dtype=image.dtype,
+
+            h, w = source_full.shape[:2]
+            crop_h, crop_w = crop_size
+
+            # Resize frame crop to original crop size
+            frame_resized = cv2.resize(frame_crop, (crop_w, crop_h), interpolation=cv2.INTER_LANCZOS4)
+
+            # Inverse warp using M_o2c inverse (M_c2o maps crop→original)
+            # Use cv2.warpAffine with M_c2o to paste back
+            result = source_full.copy()
+
+            # Create a mask for the crop region
+            mask = np.ones((crop_h, crop_w), dtype=np.float32)
+            blur_size = max(3, min(crop_h, crop_w) // 8)
+            if blur_size % 2 == 0:
+                blur_size += 1
+            mask = cv2.GaussianBlur(mask, (blur_size, blur_size), 0)
+
+            # Ensure M_c2o is 2x3 for cv2.warpAffine (cropper returns 3x3)
+            M_affine = M_c2o[:2, :].astype(np.float32) if M_c2o.shape[0] == 3 else M_c2o.astype(np.float32)
+
+            # Apply warp affine with M_affine
+            warped_frame = cv2.warpAffine(
+                frame_resized, M_affine, (w, h),
+                flags=cv2.INTER_LANCZOS4,
+                borderMode=cv2.BORDER_CONSTANT,
+                borderValue=0,
             )
+            warped_mask = cv2.warpAffine(
+                (mask * 255).astype(np.uint8), M_affine, (w, h),
+                flags=cv2.INTER_NEAREST,
+                borderMode=cv2.BORDER_CONSTANT,
+                borderValue=0,
+            )
+
+            # Blend
+            mask_3ch = (warped_mask / 255.0)[:, :, np.newaxis]
+            result = (result * (1 - mask_3ch) + warped_frame * mask_3ch).astype(np.uint8)
+
+            return result
+        except Exception as e:
+            logger.warning("paste_back_with_matrix_failed", error=str(e))
+            return source_full
+
+    def _paste_back(
+        self,
+        frame_crop: np.ndarray,
+        source_full: np.ndarray,
+        source_lmk: np.ndarray,
+        crop_cfg,
+    ) -> np.ndarray:
+        """Paste cropped frame back to original image."""
+        try:
+            import cv2
+
+            h, w = source_full.shape[:2]
+            # Use simple resize-based paste back as fallback
+            crop_h, crop_w = frame_crop.shape[:2]
+
+            # Get bounding box from landmarks
+            x_min = int(max(0, source_lmk[:, 0].min() - 10))
+            x_max = int(min(w, source_lmk[:, 0].max() + 10))
+            y_min = int(max(0, source_lmk[:, 1].min() - 10))
+            y_max = int(min(h, source_lmk[:, 1].max() + 10))
+
+            bw = x_max - x_min
+            bh = y_max - y_min
+
+            if bw <= 0 or bh <= 0:
+                return source_full
+
+            # Resize crop to bounding box
+            frame_resized = cv2.resize(frame_crop, (bw, bh), interpolation=cv2.INTER_LANCZOS4)
+
+            # Create mask for smooth blending
+            mask = np.ones((bh, bw), dtype=np.float32)
+            blur_size = max(3, min(bw, bh) // 8)
+            if blur_size % 2 == 0:
+                blur_size += 1
+            mask = cv2.GaussianBlur(mask, (blur_size, blur_size), 0)
+
+            # Blend
+            result = source_full.copy()
+            mask_3ch = mask[:, :, np.newaxis]
+            region = result[y_min:y_max, x_min:x_max].astype(np.float32)
+            frame_f = frame_resized.astype(np.float32)
+            blended = region * (1 - mask_3ch) + frame_f * mask_3ch
+            result[y_min:y_max, x_min:x_max] = blended.astype(np.uint8)
+
+            return result
+        except Exception as e:
+            logger.warning("paste_back_failed", error=str(e))
+            return source_full
 
     @staticmethod
     def _parse_resolution(resolution: str) -> tuple:
@@ -403,19 +482,18 @@ class LivePortraitWrapper:
 
     async def unload(self) -> None:
         """Unload model from memory."""
-        if self.model is not None:
-            del self.model
-            self.model = None
-            self._loaded = False
+        self.lp_wrapper = None
+        self.cropper = None
+        self._loaded = False
 
-            try:
-                import torch
-                if torch.cuda.is_available():
-                    torch.cuda.empty_cache()
-            except ImportError:
-                pass
+        try:
+            import torch
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
+        except ImportError:
+            pass
 
-            logger.info("liveportrait_unloaded")
+        logger.info("liveportrait_unloaded")
 
 
 # Global instance

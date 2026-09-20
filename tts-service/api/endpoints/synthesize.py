@@ -1,23 +1,19 @@
 """TTS endpoints: synthesize REST + streaming."""
 import base64
 import json
-import time
-from typing import Literal, Optional
+from typing import Literal
 
-import numpy as np
 from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, Field
 
 from core.config import settings
 from core.exceptions import (
-    AudioProcessingError,
-    SpeakerNotFoundError,
     SynthesisError,
     ValidationError,
 )
 from core.logging import get_logger
-from models.schemas import (
+from schemas import (
     SpeakerInfo,
     SpeakersResponse,
     SynthesisRequest,
@@ -49,6 +45,8 @@ async def health():
     speakers = tts_engine.list_speakers()
     cache_stats = audio_cache.stats()
 
+    from services.piper_tts import piper_tts
+
     return {
         "status": "healthy" if tts_engine.is_loaded() else "model_not_loaded",
         "version": settings.VERSION,
@@ -57,6 +55,7 @@ async def health():
         "device": settings.TTS_DEVICE,
         "cuda_available": cuda_available,
         "speakers_count": len(speakers),
+        "piper_available": piper_tts.is_available(),
         "cache_enabled": settings.CACHE_ENABLED,
         "cache": cache_stats,
         "environment": settings.ENVIRONMENT,
@@ -101,11 +100,13 @@ async def synthesize_json(request: SynthesisRequest):
             request.text,
             request.speaker or settings.DEFAULT_SPEAKER,
             request.speed or settings.DEFAULT_SPEED,
+            request.sample_rate or settings.DEFAULT_SAMPLE_RATE,
         )
         cached = audio_cache.get(cache_key)
 
         if cached:
             logger.info("tts_cache_hit", text_length=len(request.text))
+            fmt = request.format or request.output_format or "wav"
             return SynthesisResult(
                 audio_base64=base64.b64encode(cached).decode("utf-8"),
                 duration=len(cached) / 32000,  # approximate
@@ -113,9 +114,12 @@ async def synthesize_json(request: SynthesisRequest):
                 text_length=len(request.text),
                 processing_time=0.0,
                 speaker=request.speaker or settings.DEFAULT_SPEAKER,
-                format=request.format,
+                format=fmt,
                 model_version=settings.TTS_MODEL_VERSION,
             )
+
+        # Determine format
+        fmt = request.format or request.output_format or "wav"
 
         # Synthesize
         result = await tts_engine.synthesize(
@@ -128,15 +132,15 @@ async def synthesize_json(request: SynthesisRequest):
         )
 
         # Convert to requested format
-        if request.format == "wav":
+        if fmt == "wav":
             audio_data = AudioHandler.numpy_to_wav_bytes(
                 result["audio"], result["sample_rate"]
             )
-        elif request.format == "mp3":
+        elif fmt == "mp3":
             audio_data = AudioHandler.numpy_to_mp3_bytes(
                 result["audio"], result["sample_rate"]
             )
-        elif request.format == "opus":
+        elif fmt == "opus":
             audio_data = AudioHandler.numpy_to_opus_bytes(
                 result["audio"], result["sample_rate"]
             )
@@ -164,17 +168,17 @@ async def synthesize_json(request: SynthesisRequest):
             text_length=result["text_length"],
             processing_time=result["processing_time"],
             speaker=result["speaker"],
-            format=request.format,
+            format=fmt,
             model_version=settings.TTS_MODEL_VERSION,
         )
 
     except SynthesisError as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=str(e)) from e
     except ValidationError as e:
-        raise HTTPException(status_code=422, detail=str(e))
+        raise HTTPException(status_code=422, detail=str(e)) from e
     except Exception as e:
         logger.error("synthesize_endpoint_failed", error=str(e))
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=str(e)) from e
 
 
 # ===========================
@@ -183,8 +187,8 @@ async def synthesize_json(request: SynthesisRequest):
 @router.post("/v1/tts/binary")
 async def synthesize_binary(
     text: str = Query(..., min_length=1, max_length=5000),
-    speaker: Optional[str] = None,
-    speed: Optional[float] = Query(None, ge=0.5, le=2.0),
+    speaker: str | None = None,
+    speed: float | None = Query(None, ge=0.5, le=2.0),
     sample_rate: int = Query(None),
     format: Literal["wav", "mp3", "opus", "pcm"] = "wav",
 ):
@@ -227,7 +231,7 @@ async def synthesize_binary(
 
     except Exception as e:
         logger.error("synthesize_binary_failed", error=str(e))
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=str(e)) from e
 
 
 # ===========================
@@ -236,8 +240,8 @@ async def synthesize_binary(
 @router.post("/v1/tts/stream")
 async def synthesize_stream(
     text: str = Query(..., min_length=1, max_length=5000),
-    speaker: Optional[str] = None,
-    speed: Optional[float] = Query(None, ge=0.5, le=2.0),
+    speaker: str | None = None,
+    speed: float | None = Query(None, ge=0.5, le=2.0),
     sample_rate: int = Query(None),
     format: Literal["wav", "mp3", "opus", "pcm"] = "wav",
 ):

@@ -1,5 +1,6 @@
 """Async SQLAlchemy database setup."""
-from typing import AsyncGenerator
+
+from collections.abc import AsyncGenerator
 
 from sqlalchemy.ext.asyncio import (
     AsyncSession,
@@ -54,19 +55,19 @@ async def get_db() -> AsyncGenerator[AsyncSession, None]:
 async def init_db() -> None:
     """Initialize database (create tables if not exist)."""
     async with engine.begin() as conn:
-        from models import (  # noqa: F401
-            university,
-            faculty,
-            specialty,
+        from db.models import (  # noqa: F401
             admission_rule,
-            user,
-            session,
-            conversation,
-            message,
             agent_task,
-            ticket,
-            kb_document,
             analytics_event,
+            conversation,
+            faculty,
+            kb_document,
+            message,
+            session,
+            specialty,
+            ticket,
+            university,
+            user,
         )
 
         await conn.run_sync(Base.metadata.create_all)

@@ -1,8 +1,9 @@
 """LLM client (Ollama via OpenAI-compatible API)."""
 import asyncio
+import contextlib
 import json
-import time
-from typing import Any, AsyncGenerator, Dict, List, Optional
+from collections.abc import AsyncGenerator
+from typing import Any
 
 import httpx
 
@@ -19,15 +20,29 @@ class LLMClient:
         self.base_url = settings.LLM_BASE_URL.rstrip("/")
         self.model = settings.LLM_MODEL
         self.timeout = settings.LLM_TIMEOUT
-        self._client: Optional[httpx.AsyncClient] = None
+        self._client: httpx.AsyncClient | None = None
+        self._loop: asyncio.AbstractEventLoop | None = None
 
     async def _get_client(self) -> httpx.AsyncClient:
-        if self._client is None or self._client.is_closed:
+        # httpx clients bind to the creating event loop: recreate after restart
+        try:
+            running = asyncio.get_running_loop()
+        except RuntimeError:
+            running = None
+        if (
+            self._client is None
+            or self._client.is_closed
+            or (running is not None and self._loop is not None and running is not self._loop)
+        ):
+            if self._client is not None and not self._client.is_closed:
+                with contextlib.suppress(Exception):
+                    await self._client.aclose()
             self._client = httpx.AsyncClient(
                 base_url=self.base_url,
                 timeout=httpx.Timeout(self.timeout, connect=10.0),
                 limits=httpx.Limits(max_connections=50, max_keepalive_connections=10),
             )
+            self._loop = running
         return self._client
 
     async def close(self):
@@ -37,12 +52,12 @@ class LLMClient:
 
     async def chat(
         self,
-        messages: List[Dict[str, str]],
-        model: Optional[str] = None,
-        temperature: Optional[float] = None,
-        max_tokens: Optional[int] = None,
-        tools: Optional[List[Dict[str, Any]]] = None,
-        tool_choice: Optional[str] = None,
+        messages: list[dict[str, str]],
+        model: str | None = None,
+        temperature: float | None = None,
+        max_tokens: int | None = None,
+        tools: list[dict[str, Any]] | None = None,
+        tool_choice: str | None = None,
         stream: bool = False,
         **kwargs,
     ):
@@ -67,12 +82,12 @@ class LLMClient:
 
     async def chat_stream(
         self,
-        messages: List[Dict[str, str]],
-        model: Optional[str] = None,
-        temperature: Optional[float] = None,
-        max_tokens: Optional[int] = None,
+        messages: list[dict[str, str]],
+        model: str | None = None,
+        temperature: float | None = None,
+        max_tokens: int | None = None,
         **kwargs,
-    ) -> AsyncGenerator[Dict[str, Any], None]:
+    ) -> AsyncGenerator[dict[str, Any], None]:
         """Streaming chat completion (yields delta dicts)."""
         payload = {
             "model": model or self.model,
@@ -99,7 +114,7 @@ class LLMClient:
                 except json.JSONDecodeError:
                     continue
 
-    async def complete(self, prompt: str, **kwargs) -> Dict[str, Any]:
+    async def complete(self, prompt: str, **kwargs) -> dict[str, Any]:
         """Text completion (legacy)."""
         client = await self._get_client()
         payload = {
@@ -112,12 +127,12 @@ class LLMClient:
         r.raise_for_status()
         return r.json()
 
-    async def embed(self, text: str) -> List[float]:
+    async def embed(self, text: str) -> list[float]:
         """Get embedding for text via OpenAI-compatible API."""
         try:
             client = await self._get_client()
             r = await client.post(
-                f"{settings.EMBEDDING_BASE_URL}/v1/embeddings",
+                "/v1/embeddings",
                 json={"input": text, "model": settings.EMBEDDING_MODEL},
                 timeout=30.0,
             )
@@ -125,20 +140,6 @@ class LLMClient:
             return r.json()["data"][0]["embedding"]
         except Exception as e:
             logger.error("embed_failed", error=str(e))
-            return [0.0] * settings.EMBEDDING_DIM
-
-        # Fallback: use LLM-side embeddings endpoint
-        try:
-            client = await self._get_client()
-            r = await client.post(
-                "/v1/embeddings",
-                json={"model": settings.EMBEDDING_MODEL, "input": text},
-            )
-            r.raise_for_status()
-            return r.json()["data"][0]["embedding"]
-        except Exception as e:
-            logger.error("embed_failed", error=str(e))
-            # Return zero vector as last resort
             return [0.0] * settings.EMBEDDING_DIM
 
     async def health(self) -> bool:

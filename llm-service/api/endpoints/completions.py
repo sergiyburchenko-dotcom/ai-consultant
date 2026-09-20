@@ -1,15 +1,16 @@
 """Text completion endpoint (OpenAI-compatible legacy)."""
+
 import json
 import time
 import uuid
-from typing import AsyncIterator
+from collections.abc import AsyncIterator
 
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
 
 from core.config import settings
 from core.logging import get_logger
-from models.schemas import (
+from schemas import (
     CompletionChoice,
     CompletionRequest,
     CompletionResponse,
@@ -31,9 +32,7 @@ def _build_options(request: CompletionRequest) -> dict:
     if request.max_tokens is not None:
         options["num_predict"] = request.max_tokens
     if request.stop is not None:
-        options["stop"] = (
-            request.stop if isinstance(request.stop, list) else [request.stop]
-        )
+        options["stop"] = request.stop if isinstance(request.stop, list) else [request.stop]
     options.setdefault("num_ctx", settings.LLM_CONTEXT_LENGTH)
     if request.options:
         options.update(request.options)
@@ -49,9 +48,7 @@ async def create_completion(request: CompletionRequest):
             detail="Multiple prompts not supported, use n=1",
         )
 
-    prompt = (
-        request.prompt[0] if isinstance(request.prompt, list) else request.prompt
-    )
+    prompt = request.prompt[0] if isinstance(request.prompt, list) else request.prompt
 
     if len(prompt) > settings.MAX_PROMPT_LENGTH:
         raise HTTPException(
@@ -111,7 +108,7 @@ async def create_completion(request: CompletionRequest):
         )
     except Exception as e:
         logger.error("completion_failed", error=str(e))
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=str(e)) from e
 
 
 async def _stream_completion(
@@ -222,4 +219,4 @@ async def generate(request: dict):
         return result
     except Exception as e:
         logger.error("generate_failed", error=str(e))
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=str(e)) from e

@@ -1,17 +1,15 @@
 """Base ADK agent (LlmAgent)."""
 import json
-import re
-import uuid
 from abc import ABC, abstractmethod
+from collections.abc import AsyncGenerator
 from dataclasses import dataclass, field
-from typing import Any, AsyncGenerator, Callable, Dict, List, Optional
+from typing import Any
 
+from agents.base.tools import ToolRegistry
 from shared.a2a.message import A2AMessage, Role
-from shared.a2a.task import Task, TaskState, TaskStatus, Artifact
+from shared.config import settings
 from shared.llm_client import llm_client
 from shared.logging import get_logger
-from shared.config import settings
-from agents.base.tools import Tool, ToolRegistry
 
 logger = get_logger(__name__)
 
@@ -21,10 +19,10 @@ class AgentContext:
     """Execution context for an agent run."""
 
     session_id: str
-    user_id: Optional[str] = None
-    conversation_history: List[A2AMessage] = field(default_factory=list)
-    variables: Dict[str, Any] = field(default_factory=dict)
-    metadata: Dict[str, Any] = field(default_factory=dict)
+    user_id: str | None = None
+    conversation_history: list[A2AMessage] = field(default_factory=list)
+    variables: dict[str, Any] = field(default_factory=dict)
+    metadata: dict[str, Any] = field(default_factory=dict)
 
     def get(self, key: str, default: Any = None) -> Any:
         return self.variables.get(key, default)
@@ -46,7 +44,7 @@ class BaseAgent(ABC):
         self.description = description
         self.version = version
         self.tools = ToolRegistry()
-        self.sub_agents: List[BaseAgent] = []
+        self.sub_agents: list[BaseAgent] = []
 
     def add_sub_agent(self, agent: "BaseAgent") -> None:
         self.sub_agents.append(agent)
@@ -65,7 +63,7 @@ class BaseAgent(ABC):
         self,
         message: A2AMessage,
         context: AgentContext,
-    ) -> AsyncGenerator[Dict[str, Any], None]:
+    ) -> AsyncGenerator[dict[str, Any], None]:
         """Stream response chunks."""
         raise NotImplementedError
 
@@ -88,9 +86,9 @@ class LlmAgent(BaseAgent):
         description: str,
         instruction: str,
         version: str = "1.0.0",
-        model: Optional[str] = None,
-        temperature: Optional[float] = None,
-        max_tokens: Optional[int] = None,
+        model: str | None = None,
+        temperature: float | None = None,
+        max_tokens: int | None = None,
         max_iterations: int = 5,
     ):
         super().__init__(name, description, version)
@@ -104,8 +102,8 @@ class LlmAgent(BaseAgent):
         self,
         user_message: A2AMessage,
         context: AgentContext,
-        tool_results: Optional[List[Dict[str, Any]]] = None,
-    ) -> List[Dict[str, str]]:
+        tool_results: list[dict[str, Any]] | None = None,
+    ) -> list[dict[str, str]]:
         """Build OpenAI-format messages list."""
         messages = [{"role": "system", "content": self.instruction}]
 
@@ -143,7 +141,7 @@ class LlmAgent(BaseAgent):
         full_response = ""
         tool_results = []
 
-        for iteration in range(self.max_iterations):
+        for _iteration in range(self.max_iterations):
             messages = self._build_messages(message, context, tool_results)
             tool_schemas = self.tools.to_openai_schemas() if self.tools.list_names() else None
 
@@ -199,39 +197,112 @@ class LlmAgent(BaseAgent):
 
         return A2AMessage.agent_text(full_response, metadata={
             "agent": self.name,
-            "iterations": iteration + 1,
+            "iterations": _iteration + 1,
         })
 
     async def stream(
         self,
         message: A2AMessage,
         context: AgentContext,
-    ) -> AsyncGenerator[Dict[str, Any], None]:
-        """Stream response."""
-        messages = self._build_messages(message, context)
+    ) -> AsyncGenerator[dict[str, Any], None]:
+        """Stream response with tool-calling support."""
+        tool_results = []
 
-        # Stream a single LLM call (no tool-calling loop for streaming simplicity)
-        buffer = ""
-        async for chunk in llm_client.chat_stream(
-            messages=messages,
-            model=self.model,
-            temperature=self.temperature,
-            max_tokens=self.max_tokens,
-        ):
-            if not chunk.get("choices"):
+        for _iteration in range(self.max_iterations):
+            messages = self._build_messages(message, context, tool_results)
+            tool_schemas = self.tools.to_openai_schemas() if self.tools.list_names() else None
+
+            kwargs = {}
+            if tool_schemas:
+                kwargs["tools"] = tool_schemas
+                kwargs["tool_choice"] = "auto"
+
+            # Stream the LLM call
+            buffer = ""
+            tool_calls_data = []
+
+            async for chunk in llm_client.chat_stream(
+                messages=messages,
+                model=self.model,
+                temperature=self.temperature,
+                max_tokens=self.max_tokens,
+                **kwargs,
+            ):
+                if not chunk.get("choices"):
+                    continue
+                choice = chunk["choices"][0]
+                delta = choice.get("delta", {})
+
+                # Content tokens
+                content = delta.get("content", "")
+                if content:
+                    buffer += content
+                    yield {
+                        "type": "content",
+                        "delta": content,
+                        "accumulated": buffer,
+                    }
+
+                # Tool call deltas
+                tc_delta = delta.get("tool_calls")
+                if tc_delta:
+                    for tc in tc_delta:
+                        tc_index = tc.get("index", 0)
+                        # Ensure we have enough slots
+                        while len(tool_calls_data) <= tc_index:
+                            tool_calls_data.append({"id": "", "function": {"name": "", "arguments": ""}})
+                        current = tool_calls_data[tc_index]
+
+                        if tc.get("id"):
+                            current["id"] = tc["id"]
+                        fn = tc.get("function", {})
+                        if fn.get("name"):
+                            current["function"]["name"] = fn["name"]
+                        if fn.get("arguments"):
+                            current["function"]["arguments"] += fn["arguments"]
+
+            # Check if there are tool calls to execute
+            if tool_calls_data and any(tc["function"]["name"] for tc in tool_calls_data):
+                # Execute tool calls
+                tool_results = []
+                for tc in tool_calls_data:
+                    tool_name = tc["function"]["name"]
+                    try:
+                        args = json.loads(tc["function"]["arguments"] or "{}")
+                    except json.JSONDecodeError:
+                        args = {}
+
+                    logger.info("tool_call", agent=self.name, tool=tool_name, args=args)
+                    try:
+                        result = await self.tools.execute(tool_name, **args)
+                    except Exception as e:
+                        result = {"error": str(e)}
+
+                    tool_results.append({
+                        "call_id": tc.get("id", ""),
+                        "result": result,
+                    })
+
+                # Continue loop — next iteration will stream the response with tool results
                 continue
-            delta = chunk["choices"][0].get("delta", {})
-            content = delta.get("content", "")
-            if content:
-                buffer += content
-                yield {
-                    "type": "content",
-                    "delta": content,
-                    "accumulated": buffer,
-                }
 
+            # No tool calls — this is the final response
+            yield {
+                "type": "done",
+                "final": buffer,
+                "agent": self.name,
+            }
+            return
+
+        # Max iterations reached
+        if not buffer:
+            yield {
+                "type": "content",
+                "delta": "Вибачте, я не зміг знайти відповідь. Спробуйте переформулювати.",
+                "accumulated": "Вибачте, я не зміг знайти відповідь. Спробуйте переформулювати.",
+            }
         yield {
             "type": "done",
-            "final": buffer,
+            "final": buffer or "Вибачте, я не зміг знайти відповідь. Спробуйте переформулювати.",
             "agent": self.name,
         }

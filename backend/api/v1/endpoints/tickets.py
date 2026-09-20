@@ -1,5 +1,5 @@
 """Ticket endpoints."""
-from typing import List, Optional
+
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query
@@ -9,8 +9,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from api.dependencies import get_required_user
 from core.exceptions import NotFoundError
 from db.database import get_db
-from models.ticket import Ticket, TicketStatus
-from models.user import User
+from db.models.ticket import Ticket, TicketStatus
+from db.models.user import User
 from schemas.base import PaginatedResponse
 from schemas.ticket import TicketCreate, TicketResponse, TicketUpdate
 
@@ -21,7 +21,7 @@ router = APIRouter(prefix="/tickets", tags=["tickets"])
 async def create_ticket(
     data: TicketCreate,
     db: AsyncSession = Depends(get_db),
-    user: Optional[User] = Depends(get_required_user),
+    user: User | None = Depends(get_required_user),
 ) -> TicketResponse:
     """Create a new support ticket."""
     ticket = Ticket(
@@ -43,13 +43,13 @@ async def create_ticket(
 async def list_tickets(
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
-    status: Optional[TicketStatus] = None,
-    priority: Optional[str] = None,
+    status: TicketStatus | None = None,
+    priority: str | None = None,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_required_user),
 ) -> PaginatedResponse[TicketResponse]:
     """List tickets (admin sees all, user sees own)."""
-    from models.user import UserRole
+    from db.models.user import UserRole
 
     query = select(Ticket)
 
@@ -62,6 +62,7 @@ async def list_tickets(
         query = query.where(Ticket.priority == priority)
 
     from sqlalchemy import func
+
     total = await db.scalar(select(func.count()).select_from(query.subquery()))
 
     offset = (page - 1) * page_size
@@ -88,7 +89,7 @@ async def get_ticket(
     user: User = Depends(get_required_user),
 ) -> TicketResponse:
     """Get ticket by ID."""
-    from models.user import UserRole
+    from db.models.user import UserRole
 
     query = select(Ticket).where(Ticket.id == ticket_id)
     if user.role != UserRole.ADMIN:
@@ -112,10 +113,12 @@ async def update_ticket(
 ) -> TicketResponse:
     """Update ticket (admin only)."""
     from datetime import datetime, timezone
-    from models.user import UserRole
+
+    from db.models.user import UserRole
 
     if user.role != UserRole.ADMIN:
         from core.exceptions import AuthorizationError
+
         raise AuthorizationError("Only admin can update tickets")
 
     result = await db.execute(select(Ticket).where(Ticket.id == ticket_id))
@@ -127,7 +130,7 @@ async def update_ticket(
     if data.status is not None:
         ticket.status = data.status
         if data.status == TicketStatus.RESOLVED:
-            ticket.resolved_at = datetime.now(timezone.utc)
+            ticket.resolved_at = datetime.now(timezone.utc).replace(tzinfo=None)
     if data.priority is not None:
         ticket.priority = data.priority
     if data.assigned_to is not None:

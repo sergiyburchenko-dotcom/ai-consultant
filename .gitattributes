@@ -1,0 +1,19 @@
+# Line-ending and binary policy (R0-3).
+# text=auto preserves current cross-platform behavior; binary rules stop git
+# from ever mangling model/media artifacts. No mass renormalization is done on
+# purpose: historical mixed endings stay until files are naturally modified.
+* text=auto
+
+*.vrm binary
+*.glb binary
+*.onnx binary
+*.onnx.json binary
+*.bin binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.wav binary
+*.mp3 binary
+*.ogg binary
+*.pyc binary
+*.pdf binary

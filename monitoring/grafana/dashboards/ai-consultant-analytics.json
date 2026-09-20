@@ -1,0 +1,55 @@
+{
+  "uid": "ai-consultant-analytics",
+  "title": "AI Consultant - Analytics",
+  "tags": ["ai-consultant", "analytics"],
+  "timezone": "Europe/Kyiv",
+  "schemaVersion": 39,
+  "version": 1,
+  "panels": [
+    {
+      "id": 1,
+      "title": "Events per hour (24h)",
+      "type": "timeseries",
+      "datasource": {"type": "postgres", "name": "Postgres"},
+      "targets": [
+        {
+          "refId": "A",
+          "format": "time_series",
+          "rawSql": "SELECT date_trunc('hour', created_at) AS \"time\", count(*) AS \"events\" FROM analytics_events WHERE created_at > now() - interval '24 hours' GROUP BY 1 ORDER BY 1",
+          "datasource": {"type": "postgres", "name": "Postgres"}
+        }
+      ],
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 0}
+    },
+    {
+      "id": 2,
+      "title": "Events by type (24h)",
+      "type": "barchart",
+      "datasource": {"type": "postgres", "name": "Postgres"},
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawSql": "SELECT event_type, count(*) AS events FROM analytics_events WHERE created_at > now() - interval '24 hours' GROUP BY 1 ORDER BY 2 DESC",
+          "datasource": {"type": "postgres", "name": "Postgres"}
+        }
+      ],
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 0}
+    },
+    {
+      "id": 3,
+      "title": "Total events",
+      "type": "stat",
+      "datasource": {"type": "postgres", "name": "Postgres"},
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawSql": "SELECT count(*) AS total FROM analytics_events",
+          "datasource": {"type": "postgres", "name": "Postgres"}
+        }
+      ],
+      "gridPos": {"h": 4, "w": 6, "x": 0, "y": 8}
+    }
+  ]
+}

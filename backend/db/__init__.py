@@ -1,17 +1,18 @@
 """Database module."""
+
 from db.database import (
-    Base,
-    engine,
     AsyncSessionLocal,
+    Base,
+    close_db,
+    engine,
     get_db,
     init_db,
-    close_db,
 )
 from db.redis import (
-    init_redis,
-    get_redis,
-    close_redis,
     CacheService,
+    close_redis,
+    get_redis,
+    init_redis,
 )
 
 __all__ = [

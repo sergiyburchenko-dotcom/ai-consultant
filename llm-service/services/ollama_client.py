@@ -1,6 +1,8 @@
 """Ollama HTTP client."""
+
 import json
-from typing import Any, AsyncIterator, Dict, List, Optional
+from collections.abc import AsyncIterator
+from typing import Any
 
 import httpx
 
@@ -22,7 +24,7 @@ class OllamaClient:
     def __init__(self):
         self.base_url = settings.OLLAMA_HOST.rstrip("/")
         self.timeout = settings.OLLAMA_TIMEOUT
-        self._client: Optional[httpx.AsyncClient] = None
+        self._client: httpx.AsyncClient | None = None
 
     async def connect(self) -> None:
         """Initialize HTTP client."""
@@ -54,7 +56,7 @@ class OllamaClient:
     # ===========================
     # Model Management
     # ===========================
-    async def list_models(self) -> List[Dict[str, Any]]:
+    async def list_models(self) -> list[dict[str, Any]]:
         """List all available models."""
         try:
             if not self._client:
@@ -65,9 +67,9 @@ class OllamaClient:
             return data.get("models", [])
         except Exception as e:
             logger.error("ollama_list_models_failed", error=str(e))
-            raise OllamaUnavailableError(f"Failed to list models: {str(e)}")
+            raise OllamaUnavailableError(f"Failed to list models: {e!s}") from e
 
-    async def show_model(self, model: str) -> Dict[str, Any]:
+    async def show_model(self, model: str) -> dict[str, Any]:
         """Show model details."""
         try:
             if not self._client:
@@ -80,15 +82,15 @@ class OllamaClient:
             return response.json()
         except httpx.HTTPStatusError as e:
             if e.response.status_code == 404:
-                raise ModelNotFoundError(f"Model {model} not found")
-            raise OllamaUnavailableError(f"Failed to show model: {str(e)}")
+                raise ModelNotFoundError(f"Model {model} not found") from e
+            raise OllamaUnavailableError(f"Failed to show model: {e!s}") from e
 
     async def pull_model(
         self,
         model: str,
         insecure: bool = False,
         stream: bool = True,
-    ) -> AsyncIterator[Dict[str, Any]]:
+    ) -> AsyncIterator[dict[str, Any]]:
         """Pull a model from registry (streaming)."""
         try:
             if not self._client:
@@ -113,14 +115,14 @@ class OllamaClient:
                             continue
         except Exception as e:
             logger.error("ollama_pull_model_failed", model=model, error=str(e))
-            raise ModelLoadError(f"Failed to pull model {model}: {str(e)}")
+            raise ModelLoadError(f"Failed to pull model {model}: {e!s}") from e
 
     async def create_model(
         self,
         model: str,
         modelfile: str,
         stream: bool = True,
-    ) -> AsyncIterator[Dict[str, Any]]:
+    ) -> AsyncIterator[dict[str, Any]]:
         """Create a model from Modelfile (streaming)."""
         try:
             if not self._client:
@@ -145,7 +147,7 @@ class OllamaClient:
                             continue
         except Exception as e:
             logger.error("ollama_create_model_failed", model=model, error=str(e))
-            raise ModelLoadError(f"Failed to create model {model}: {str(e)}")
+            raise ModelLoadError(f"Failed to create model {model}: {e!s}") from e
 
     async def delete_model(self, model: str) -> bool:
         """Delete a model."""
@@ -184,15 +186,15 @@ class OllamaClient:
         self,
         model: str,
         prompt: str,
-        system: Optional[str] = None,
-        template: Optional[str] = None,
-        context: Optional[List[int]] = None,
-        options: Optional[Dict[str, Any]] = None,
-        format: Optional[str] = None,
+        system: str | None = None,
+        template: str | None = None,
+        context: list[int] | None = None,
+        options: dict[str, Any] | None = None,
+        format: str | None = None,
         raw: bool = False,
         stream: bool = False,
-        keep_alive: Optional[str] = None,
-    ) -> Dict[str, Any]:
+        keep_alive: str | None = None,
+    ) -> dict[str, Any]:
         """Generate completion (non-streaming)."""
         try:
             if not self._client:
@@ -220,24 +222,24 @@ class OllamaClient:
             return response.json()
         except httpx.HTTPStatusError as e:
             if e.response.status_code == 404:
-                raise ModelNotFoundError(f"Model {model} not found")
-            raise GenerationError(f"Generation failed: {str(e)}")
+                raise ModelNotFoundError(f"Model {model} not found") from e
+            raise GenerationError(f"Generation failed: {e!s}") from e
         except Exception as e:
             logger.error("ollama_generate_failed", error=str(e))
-            raise GenerationError(f"Generation failed: {str(e)}")
+            raise GenerationError(f"Generation failed: {e!s}") from e
 
     async def generate_stream(
         self,
         model: str,
         prompt: str,
-        system: Optional[str] = None,
-        template: Optional[str] = None,
-        context: Optional[List[int]] = None,
-        options: Optional[Dict[str, Any]] = None,
-        format: Optional[str] = None,
+        system: str | None = None,
+        template: str | None = None,
+        context: list[int] | None = None,
+        options: dict[str, Any] | None = None,
+        format: str | None = None,
         raw: bool = False,
-        keep_alive: Optional[str] = None,
-    ) -> AsyncIterator[Dict[str, Any]]:
+        keep_alive: str | None = None,
+    ) -> AsyncIterator[dict[str, Any]]:
         """Generate completion (streaming)."""
         try:
             if not self._client:
@@ -276,17 +278,17 @@ class OllamaClient:
             raise
         except Exception as e:
             logger.error("ollama_generate_stream_failed", error=str(e))
-            raise GenerationError(f"Generation stream failed: {str(e)}")
+            raise GenerationError(f"Generation stream failed: {e!s}") from e
 
     async def chat(
         self,
         model: str,
-        messages: List[Dict[str, str]],
-        options: Optional[Dict[str, Any]] = None,
-        format: Optional[str] = None,
+        messages: list[dict[str, str]],
+        options: dict[str, Any] | None = None,
+        format: str | None = None,
         stream: bool = False,
-        keep_alive: Optional[str] = None,
-    ) -> Dict[str, Any]:
+        keep_alive: str | None = None,
+    ) -> dict[str, Any]:
         """Chat completion (non-streaming)."""
         try:
             if not self._client:
@@ -310,20 +312,20 @@ class OllamaClient:
             return response.json()
         except httpx.HTTPStatusError as e:
             if e.response.status_code == 404:
-                raise ModelNotFoundError(f"Model {model} not found")
-            raise GenerationError(f"Chat failed: {str(e)}")
+                raise ModelNotFoundError(f"Model {model} not found") from e
+            raise GenerationError(f"Chat failed: {e!s}") from e
         except Exception as e:
             logger.error("ollama_chat_failed", error=str(e))
-            raise GenerationError(f"Chat failed: {str(e)}")
+            raise GenerationError(f"Chat failed: {e!s}") from e
 
     async def chat_stream(
         self,
         model: str,
-        messages: List[Dict[str, str]],
-        options: Optional[Dict[str, Any]] = None,
-        format: Optional[str] = None,
-        keep_alive: Optional[str] = None,
-    ) -> AsyncIterator[Dict[str, Any]]:
+        messages: list[dict[str, str]],
+        options: dict[str, Any] | None = None,
+        format: str | None = None,
+        keep_alive: str | None = None,
+    ) -> AsyncIterator[dict[str, Any]]:
         """Chat completion (streaming)."""
         try:
             if not self._client:
@@ -358,7 +360,7 @@ class OllamaClient:
             raise
         except Exception as e:
             logger.error("ollama_chat_stream_failed", error=str(e))
-            raise GenerationError(f"Chat stream failed: {str(e)}")
+            raise GenerationError(f"Chat stream failed: {e!s}") from e
 
     # ===========================
     # Embeddings
@@ -366,34 +368,38 @@ class OllamaClient:
     async def embeddings(
         self,
         model: str,
-        prompt: str | List[str],
-        options: Optional[Dict[str, Any]] = None,
-        keep_alive: Optional[str] = None,
-    ) -> Dict[str, Any]:
+        prompt: str | list[str],
+        options: dict[str, Any] | None = None,
+        keep_alive: str | None = None,
+    ) -> dict[str, Any]:
         """Generate embeddings."""
         try:
             if not self._client:
                 await self.connect()
 
+            payload = {
+                "model": model,
+                "prompt": prompt,
+            }
+            if options:
+                payload["options"] = options
+            if keep_alive:
+                payload["keep_alive"] = keep_alive
+
             response = await self._client.post(
                 "/api/embeddings",
-                json={
-                    "model": model,
-                    "prompt": prompt,
-                    "options": options or {"embedding_only": True},
-                    "keep_alive": keep_alive or "5m",
-                },
+                json=payload,
                 timeout=settings.REQUEST_TIMEOUT,
             )
             response.raise_for_status()
             return response.json()
         except httpx.HTTPStatusError as e:
             if e.response.status_code == 404:
-                raise ModelNotFoundError(f"Embedding model {model} not found")
-            raise GenerationError(f"Embeddings failed: {str(e)}")
+                raise ModelNotFoundError(f"Embedding model {model} not found") from e
+            raise GenerationError(f"Embeddings failed: {e!s}") from e
         except Exception as e:
             logger.error("ollama_embeddings_failed", error=str(e))
-            raise GenerationError(f"Embeddings failed: {str(e)}")
+            raise GenerationError(f"Embeddings failed: {e!s}") from e
 
     # ===========================
     # Utilities
@@ -422,7 +428,7 @@ class OllamaClient:
         except Exception as e:
             logger.warning("model_unload_failed", model=model, error=str(e))
 
-    def _default_options(self) -> Dict[str, Any]:
+    def _default_options(self) -> dict[str, Any]:
         """Get default generation options."""
         return {
             "temperature": settings.LLM_TEMPERATURE,

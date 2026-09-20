@@ -1,10 +1,9 @@
 """Test A2A protocol types."""
-import pytest
 
-from shared.a2a.agent_card import AgentCard, AgentSkill, AgentCapabilities
+from shared.a2a.agent_card import AgentCard, AgentSkill
+from shared.a2a.jsonrpc import JSONRPCErrorCode, JSONRPCRequest, JSONRPCResponse
 from shared.a2a.message import A2AMessage, Role, TextPart
-from shared.a2a.task import Task, TaskState, TaskStatus, Artifact, TERMINAL_STATES
-from shared.a2a.jsonrpc import JSONRPCRequest, JSONRPCResponse, JSONRPCErrorCode
+from shared.a2a.task import TERMINAL_STATES, Artifact, Task, TaskState
 
 
 def test_message_user_text():

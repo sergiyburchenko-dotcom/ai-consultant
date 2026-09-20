@@ -1,16 +1,17 @@
 """A2A server (FastAPI app exposing A2A protocol endpoints)."""
 import asyncio
 import json
-import time
 import uuid
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
-from typing import Any, AsyncGenerator, Dict, Optional
+from typing import Any
 
 import uvicorn
-from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import JSONResponse, StreamingResponse
-from pydantic import BaseModel
+from fastapi import FastAPI, Request
+from fastapi.responses import PlainTextResponse, StreamingResponse
 
+from agents.base.agent import AgentContext, BaseAgent
+from agents.base.task_manager import TaskManager
 from shared.a2a.agent_card import AgentCard
 from shared.a2a.jsonrpc import (
     JSONRPCErrorCode,
@@ -21,8 +22,6 @@ from shared.a2a.message import A2AMessage
 from shared.a2a.task import Task, TaskState
 from shared.config import settings
 from shared.logging import configure_logging, get_logger
-from agents.base.agent import AgentContext, BaseAgent
-from agents.base.task_manager import TaskManager
 
 logger = get_logger(__name__)
 
@@ -88,6 +87,8 @@ class A2AServer:
             try:
                 if rpc.method == "tasks/send":
                     return await self._handle_send(rpc)
+                elif rpc.method == "tasks/sendSubscribe":
+                    return await self._handle_send_subscribe(request, rpc)
                 elif rpc.method == "tasks/get":
                     return await self._handle_get(rpc)
                 elif rpc.method == "tasks/cancel":
@@ -105,7 +106,7 @@ class A2AServer:
                 return JSONRPCResponse.failure(
                     rpc.id,
                     JSONRPCErrorCode.INTERNAL_ERROR,
-                    f"Internal error: {str(e)}",
+                    f"Internal error: {e!s}",
                 ).model_dump()
 
         # SSE task streaming
@@ -133,17 +134,33 @@ class A2AServer:
         @app.get("/metrics")
         async def metrics():
             tasks = self.task_manager.list_tasks()
-            return {
-                "agent": self.agent.name,
-                "tasks_total": len(tasks),
-                "tasks_working": sum(1 for t in tasks if t.status.state == TaskState.WORKING),
-                "tasks_completed": sum(1 for t in tasks if t.status.state == TaskState.COMPLETED),
-                "tasks_failed": sum(1 for t in tasks if t.status.state == TaskState.FAILED),
-            }
+            agent_name = self.agent.name
+            total = len(tasks)
+            working = sum(1 for t in tasks if t.status.state == TaskState.WORKING)
+            completed = sum(1 for t in tasks if t.status.state == TaskState.COMPLETED)
+            failed = sum(1 for t in tasks if t.status.state == TaskState.FAILED)
+            lines = [
+                "# HELP a2a_tasks_total Total tasks handled by agent.",
+                "# TYPE a2a_tasks_total counter",
+                f'a2a_tasks_total{{agent="{agent_name}"}} {total}',
+                "# HELP a2a_tasks_working Currently working tasks.",
+                "# TYPE a2a_tasks_working gauge",
+                f'a2a_tasks_working{{agent="{agent_name}"}} {working}',
+                "# HELP a2a_tasks_completed Completed tasks.",
+                "# TYPE a2a_tasks_completed counter",
+                f'a2a_tasks_completed{{agent="{agent_name}"}} {completed}',
+                "# HELP a2a_tasks_failed Failed tasks.",
+                "# TYPE a2a_tasks_failed counter",
+                f'a2a_tasks_failed{{agent="{agent_name}"}} {failed}',
+                "# HELP a2a_up Whether the agent is up.",
+                "# TYPE a2a_up gauge",
+                f'a2a_up{{agent="{agent_name}"}} 1',
+            ]
+            return PlainTextResponse("\n".join(lines) + "\n")
 
         return app
 
-    async def _handle_send(self, rpc: JSONRPCRequest) -> Dict[str, Any]:
+    async def _handle_send(self, rpc: JSONRPCRequest) -> dict[str, Any]:
         params = rpc.params or {}
         message_data = params.get("message", {})
         session_id = params.get("sessionId")
@@ -186,7 +203,83 @@ class A2AServer:
             self._serialize_task(task),
         ).model_dump()
 
-    async def _handle_get(self, rpc: JSONRPCRequest) -> Dict[str, Any]:
+
+    async def _handle_send_subscribe(self, request: Request, rpc: JSONRPCRequest):
+        """Handle tasks/sendSubscribe — stream tokens via SSE."""
+        params = rpc.params or {}
+        message_data = params.get("message", {})
+        session_id = params.get("sessionId")
+        task_id = params.get("id")
+
+        try:
+            message = A2AMessage(**message_data)
+        except Exception as e:
+            return JSONRPCResponse.failure(
+                rpc.id,
+                JSONRPCErrorCode.INVALID_PARAMS,
+                f"Invalid message: {e}",
+            ).model_dump()
+
+        context = AgentContext(session_id=session_id or uuid.uuid4().hex)
+
+        async def event_stream():
+            q = self.task_manager.subscribe(task_id or "stream")
+            try:
+                # Mark task as working
+                yield f"event: status\ndata: {json.dumps({'status': {'state': 'working'}}, ensure_ascii=False)}\n\n"
+
+                # Stream from agent
+                full_response = ""
+                agent_name = self.agent.name
+                try:
+                    async for chunk in self.agent.stream(message, context):
+                        chunk_type = chunk.get("type", "")
+
+                        if chunk_type == "content":
+                            delta = chunk.get("delta", "")
+                            full_response += chunk.get("accumulated", delta)
+                            # Emit token-level content event
+                            yield f"event: content\ndata: {json.dumps({'text': delta, 'accumulated': full_response}, ensure_ascii=False)}\n\n"
+
+                        elif chunk_type == "done":
+                            full_response = chunk.get("final", full_response)
+                            agent_name = chunk.get("agent", agent_name)
+
+                except Exception as e:
+                    logger.error("stream_agent_error", error=str(e))
+                    full_response = f"Помилка: {e!s}"
+
+                # Emit final response as artifact
+                artifact = {
+                    "type": "text",
+                    "content": full_response,
+                }
+                status_payload = {
+                    "status": {
+                        "state": "completed",
+                        "message": {
+                            "role": "agent",
+                            "parts": [{"type": "text", "text": full_response}],
+                            "metadata": {"agent": agent_name},
+                        },
+                    },
+                    "artifacts": [artifact],
+                }
+                yield f"event: status\ndata: {json.dumps(status_payload, ensure_ascii=False)}\n\n"
+
+                # Done
+                yield f"event: done\ndata: {json.dumps({'task_id': task_id or 'stream', 'response': full_response}, ensure_ascii=False)}\n\n"
+
+            finally:
+                self.task_manager.unsubscribe(task_id or "stream", q)
+
+        return StreamingResponse(
+            event_stream(),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        )
+
+    async def _handle_get(self, rpc: JSONRPCRequest) -> dict[str, Any]:
         params = rpc.params or {}
         task_id = params.get("id", "")
 
@@ -203,7 +296,7 @@ class A2AServer:
             self._serialize_task(task),
         ).model_dump()
 
-    async def _handle_cancel(self, rpc: JSONRPCRequest) -> Dict[str, Any]:
+    async def _handle_cancel(self, rpc: JSONRPCRequest) -> dict[str, Any]:
         params = rpc.params or {}
         task_id = params.get("id", "")
 
@@ -243,7 +336,7 @@ class A2AServer:
             self.task_manager.unsubscribe(task_id, q)
 
     @staticmethod
-    def _serialize_task(task: Task) -> Dict[str, Any]:
+    def _serialize_task(task: Task) -> dict[str, Any]:
         return {
             "id": task.id,
             "sessionId": task.session_id,
@@ -252,7 +345,7 @@ class A2AServer:
                 "message": task.status.message.model_dump() if task.status.message else None,
             },
             "artifacts": [
-                {**a.model_dump(), "content": a.content if isinstance(a.content, (str, dict, list)) else str(a.content)}
+                {**a.model_dump(), "content": a.content if isinstance(a.content, str | dict | list) else str(a.content)}
                 for a in task.artifacts
             ],
             "history": [m.model_dump() for m in task.history],

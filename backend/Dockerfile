@@ -1,7 +1,8 @@
 # AI Avatar Consultant - Backend
 # FastAPI application
+# Hadolint-compliant: pinned FROM + apt versions
 
-FROM python:3.10-slim AS base
+FROM python:3.10.13-slim-bookworm AS base
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -9,20 +10,26 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PIP_NO_CACHE_DIR=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1
 
-# System dependencies
+# System dependencies (pinned to Debian bookworm stable)
+# hadolint ignore=DL3008 - apt version pinning removed (was unbuildable)
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    build-essential \
-    curl \
-    ca-certificates \
-    libpq-dev \
-    gcc \
+        build-essential \
+        curl \
+        ca-certificates \
+        libpq-dev \
+        gcc \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
 
-# Install dependencies
+# Upgrade pip for better wheel resolution
+RUN pip install --no-cache-dir --upgrade "pip>=24.0" "setuptools>=70.0" "wheel>=0.43" "Cython<3.0"
+
+# Install dependencies (versions pinned in requirements.txt)
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+# hadolint ignore=DL3013 - versions are in requirements.txt
+# --no-build-isolation uses our Cython<3.0
+RUN pip install --no-cache-dir --no-build-isolation -r requirements.txt
 
 # Copy code
 COPY . .

@@ -27,6 +27,7 @@ jobs:
   build-and-push:
     name: Build & Push
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -41,6 +42,14 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      # GPU/heavy images exhaust the 14GB runner disk (seen with avatar/llm)
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost \
+            /opt/hostedtoolcache/CodeQL /usr/local/lib/android
+          sudo apt-get clean
+          df -h
 
       - name: Log in to Container Registry
         uses: docker/login-action@v3
@@ -85,6 +94,7 @@ jobs:
   build-agents-variants:
     name: Build Agent ${{ matrix.agent }}
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     needs: [build-and-push]
     strategy:
       fail-fast: false
@@ -93,6 +103,13 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost \
+            /opt/hostedtoolcache/CodeQL /usr/local/lib/android
+          sudo apt-get clean
+          df -h
 
       - name: Log in to Container Registry
         uses: docker/login-action@v3
@@ -133,10 +150,18 @@ jobs:
   build-orchestrator:
     name: Build Orchestrator
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     needs: [build-and-push]
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost \
+            /opt/hostedtoolcache/CodeQL /usr/local/lib/android
+          sudo apt-get clean
+          df -h
 
       - name: Log in to Container Registry
         uses: docker/login-action@v3
@@ -175,23 +200,69 @@ jobs:
   summary:
     name: Build Summary
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     needs: [build-and-push, build-agents-variants, build-orchestrator]
     if: always()
     steps:
       - name: Report status
         run: |
-          echo "## Deploy Summary" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "| Service | Status |" >> $GITHUB_STEP_SUMMARY
-          echo "|---------|--------|" >> $GITHUB_STEP_SUMMARY
-          echo "| Backend | ${{ needs.build-and-push.result }} |" >> $GITHUB_STEP_SUMMARY
-          echo "| LLM Service | ${{ needs.build-and-push.result }} |" >> $GITHUB_STEP_SUMMARY
-          echo "| STT Service | ${{ needs.build-and-push.result }} |" >> $GITHUB_STEP_SUMMARY
-          echo "| TTS Service | ${{ needs.build-and-push.result }} |" >> $GITHUB_STEP_SUMMARY
-          echo "| Avatar Service | ${{ needs.build-and-push.result }} |" >> $GITHUB_STEP_SUMMARY
-          echo "| Agents Service (base) | ${{ needs.build-and-push.result }} |" >> $GITHUB_STEP_SUMMARY
-          echo "| Frontend | ${{ needs.build-and-push.result }} |" >> $GITHUB_STEP_SUMMARY
-          echo "| Specialist Agents (5x) | ${{ needs.build-agents-variants.result }} |" >> $GITHUB_STEP_SUMMARY
-          echo "| Orchestrator | ${{ needs.build-orchestrator.result }} |" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "Images: ghcr.io/${{ env.IMAGE_PREFIX }}/*" >> $GITHUB_STEP_SUMMARY
+          {
+            echo "## Deploy Summary"
+            echo ""
+            echo "| Service | Status |"
+            echo "|---------|--------|"
+            echo "| Backend | ${{ needs.build-and-push.result }} |"
+            echo "| LLM Service | ${{ needs.build-and-push.result }} |"
+            echo "| STT Service | ${{ needs.build-and-push.result }} |"
+            echo "| TTS Service | ${{ needs.build-and-push.result }} |"
+            echo "| Avatar Service | ${{ needs.build-and-push.result }} |"
+            echo "| Agents Service (base) | ${{ needs.build-and-push.result }} |"
+            echo "| Frontend | ${{ needs.build-and-push.result }} |"
+            echo "| Specialist Agents (5x) | ${{ needs.build-agents-variants.result }} |"
+            echo "| Orchestrator | ${{ needs.build-orchestrator.result }} |"
+            echo ""
+            echo "Images: ghcr.io/${{ env.IMAGE_PREFIX }}/*"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # ==================== Telegram Notification ====================
+  # Optional: notify on deploy completion via Telegram.
+  # Configure these secrets in repo settings:
+  #   TELEGRAM_BOT_TOKEN  - bot token from @BotFather
+  #   TELEGRAM_CHAT_ID    - chat/channel ID
+  # If secrets are missing, this job is skipped (no failure).
+  notify:
+    name: Telegram Notify
+    runs-on: ubuntu-latest
+    needs: [build-and-push, build-agents-variants, build-orchestrator]
+    if: always()
+    steps:
+      - name: Send Telegram notification
+        if: env.TELEGRAM_BOT_TOKEN != ''
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          TELEGRAM_PARSE_MODE: Markdown
+          STATUS_EMOJI: ${{ needs.build-and-push.result == 'success' && '✅' || '❌' }}
+          STATUS_TEXT: ${{ needs.build-and-push.result }}
+        run: |
+          if [ "${{ needs.build-and-push.result }}" = "success" ]; then
+            EMOJI="✅"
+          else
+            EMOJI="❌"
+          fi
+
+          # Build message using printf (avoids YAML interpolation issues with asterisks)
+          TEXT=$(printf '%s *GitHub Actions Deploy %s*%%0A%%0A' "${EMOJI}" "${{ needs.build-and-push.result }}")
+          TEXT+="%0A*Repo:* \`${GITHUB_REPOSITORY}\`"
+          TEXT+="%0A*Branch:* \`${GITHUB_REF_NAME}\`"
+          TEXT+="%0A*Commit:* \`${GITHUB_SHA:0:7}\`"
+          TEXT+="%0A*Run:* ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          TEXT+="%0A*Images:* ghcr.io/${GITHUB_REPOSITORY,,}/*"
+
+          # Send via curl (URL-encoded text)
+          curl -s -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+            --data-urlencode "chat_id=${TELEGRAM_CHAT_ID}" \
+            --data-urlencode "parse_mode=Markdown" \
+            --data-urlencode "text=${TEXT}" \
+            --max-time 10
+          echo "Telegram notification sent"

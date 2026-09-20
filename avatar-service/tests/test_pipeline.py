@@ -1,7 +1,6 @@
 """Test audio2video pipeline."""
 import numpy as np
 import pytest
-import pytest_asyncio
 
 
 @pytest.mark.asyncio
@@ -48,10 +47,9 @@ async def test_pipeline_initialize():
 @pytest.mark.asyncio
 async def test_animate_from_audio_with_simulation(sample_audio, mock_avatar_manager, tmp_path):
     """Test full animation with simulated LivePortrait."""
-    from services.audio2video_pipeline import Audio2VideoPipeline
-    from services.avatar_manager import AvatarManager
     import cv2
-    from services import avatar_manager as am_module
+
+    from services.audio2video_pipeline import Audio2VideoPipeline
 
     audio, sr = sample_audio
 

@@ -1,19 +1,19 @@
 """API dependencies for FastDI."""
-from typing import Optional
 
-from fastapi import Depends, Header, HTTPException, status
+from fastapi import Header, HTTPException, status
 
 from core.config import settings
 from core.logging import get_logger
-from services.avatar_manager import avatar_manager
 from services.audio2video_pipeline import audio2video_pipeline
+from services.avatar_manager import avatar_manager
+from services.vrm_manager import vrm_manager
 from services.webrtc_streamer import webrtc_streamer
 
 logger = get_logger(__name__)
 
 
 async def verify_internal_token(
-    x_internal_token: Optional[str] = Header(None, alias="X-Internal-Token"),
+    x_internal_token: str | None = Header(None, alias="X-Internal-Token"),
 ) -> str:
     """Verify internal service token (called by backend, not public)."""
     expected = settings.INTERNAL_SERVICE_TOKEN
@@ -46,3 +46,8 @@ async def get_webrtc_streamer():
     if not webrtc_streamer._initialized:
         await webrtc_streamer.initialize()
     return webrtc_streamer
+
+
+async def get_vrm_manager():
+    """Get the VRM manager."""
+    return vrm_manager

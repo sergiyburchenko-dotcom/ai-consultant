@@ -10,6 +10,7 @@ pydantic-settings==2.2.1
 torch==2.1.2
 torchaudio==2.1.2
 omegaconf==2.3.0
+piper-tts>=1.4.0
 
 # Audio processing
 soundfile==0.12.1
@@ -23,6 +24,7 @@ httpx==0.27.0
 # Logging
 loguru==0.7.2
 python-json-logger==2.0.7
+structlog==24.1.0
 
 # Monitoring
 prometheus-client==0.20.0

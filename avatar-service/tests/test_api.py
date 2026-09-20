@@ -1,9 +1,7 @@
 """Integration tests for FastAPI app."""
-import io
 import sys
 from pathlib import Path
 
-import numpy as np
 import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient

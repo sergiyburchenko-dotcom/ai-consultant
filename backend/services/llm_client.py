@@ -1,9 +1,11 @@
 """LLM Service client (Ollama wrapper)."""
+
 import json
-from typing import Any, AsyncIterator, Dict, List, Optional
+from collections.abc import AsyncIterator
+from typing import Any
 
 from core.config import settings
-from core.exceptions import AgentError, ServiceUnavailableError
+from core.exceptions import AgentError
 from core.logging import get_logger
 from services.base_client import BaseHTTPClient
 
@@ -22,13 +24,13 @@ class LLMClient(BaseHTTPClient):
     async def generate(
         self,
         prompt: str,
-        model: Optional[str] = None,
-        system: Optional[str] = None,
-        temperature: Optional[float] = None,
-        max_tokens: Optional[int] = None,
-        context: Optional[List[int]] = None,
-        stop: Optional[List[str]] = None,
-    ) -> Dict[str, Any]:
+        model: str | None = None,
+        system: str | None = None,
+        temperature: float | None = None,
+        max_tokens: int | None = None,
+        context: list[int] | None = None,
+        stop: list[str] | None = None,
+    ) -> dict[str, Any]:
         """Generate completion (non-streaming)."""
         try:
             response = await self.post(
@@ -48,16 +50,16 @@ class LLMClient(BaseHTTPClient):
             return response.json()
         except Exception as e:
             logger.error("llm_generate_failed", error=str(e))
-            raise AgentError(f"LLM generation failed: {str(e)}")
+            raise AgentError(f"LLM generation failed: {e!s}") from e
 
     async def generate_stream(
         self,
         prompt: str,
-        model: Optional[str] = None,
-        system: Optional[str] = None,
-        temperature: Optional[float] = None,
-        max_tokens: Optional[int] = None,
-        stop: Optional[List[str]] = None,
+        model: str | None = None,
+        system: str | None = None,
+        temperature: float | None = None,
+        max_tokens: int | None = None,
+        stop: list[str] | None = None,
     ) -> AsyncIterator[str]:
         """Generate completion (streaming)."""
         try:
@@ -86,15 +88,15 @@ class LLMClient(BaseHTTPClient):
                             continue
         except Exception as e:
             logger.error("llm_stream_failed", error=str(e))
-            raise AgentError(f"LLM streaming failed: {str(e)}")
+            raise AgentError(f"LLM streaming failed: {e!s}") from e
 
     async def chat(
         self,
-        messages: List[Dict[str, str]],
-        model: Optional[str] = None,
-        temperature: Optional[float] = None,
-        max_tokens: Optional[int] = None,
-    ) -> Dict[str, Any]:
+        messages: list[dict[str, str]],
+        model: str | None = None,
+        temperature: float | None = None,
+        max_tokens: int | None = None,
+    ) -> dict[str, Any]:
         """Chat completion (OpenAI-compatible)."""
         try:
             response = await self.post(
@@ -111,15 +113,15 @@ class LLMClient(BaseHTTPClient):
             return response.json()
         except Exception as e:
             logger.error("llm_chat_failed", error=str(e))
-            raise AgentError(f"LLM chat failed: {str(e)}")
+            raise AgentError(f"LLM chat failed: {e!s}") from e
 
     async def chat_stream(
         self,
-        messages: List[Dict[str, str]],
-        model: Optional[str] = None,
-        temperature: Optional[float] = None,
-        max_tokens: Optional[int] = None,
-    ) -> AsyncIterator[Dict[str, Any]]:
+        messages: list[dict[str, str]],
+        model: str | None = None,
+        temperature: float | None = None,
+        max_tokens: int | None = None,
+    ) -> AsyncIterator[dict[str, Any]]:
         """Chat completion (streaming, OpenAI-compatible)."""
         try:
             async with self._client.stream(
@@ -148,13 +150,13 @@ class LLMClient(BaseHTTPClient):
                             continue
         except Exception as e:
             logger.error("llm_chat_stream_failed", error=str(e))
-            raise AgentError(f"LLM chat streaming failed: {str(e)}")
+            raise AgentError(f"LLM chat streaming failed: {e!s}") from e
 
     async def embeddings(
         self,
-        text: str | List[str],
-        model: Optional[str] = None,
-    ) -> Dict[str, Any]:
+        text: str | list[str],
+        model: str | None = None,
+    ) -> dict[str, Any]:
         """Get text embeddings."""
         try:
             response = await self.post(
@@ -168,9 +170,9 @@ class LLMClient(BaseHTTPClient):
             return response.json()
         except Exception as e:
             logger.error("llm_embeddings_failed", error=str(e))
-            raise AgentError(f"LLM embeddings failed: {str(e)}")
+            raise AgentError(f"LLM embeddings failed: {e!s}") from e
 
-    async def list_models(self) -> List[str]:
+    async def list_models(self) -> list[str]:
         """List available models."""
         try:
             response = await self.get("/v1/models")

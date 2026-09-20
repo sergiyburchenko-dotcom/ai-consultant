@@ -1,7 +1,7 @@
 """A2A task types."""
 from datetime import datetime
 from enum import Enum
-from typing import Any, Dict, List, Optional
+from typing import Any
 from uuid import uuid4
 
 from pydantic import BaseModel, Field
@@ -36,9 +36,9 @@ class TaskStatus(BaseModel):
     """Current status of a task."""
 
     state: TaskState
-    message: Optional[A2AMessage] = None
+    message: A2AMessage | None = None
     timestamp: str = Field(default_factory=lambda: datetime.utcnow().isoformat())
-    progress: Optional[float] = None  # 0.0 - 1.0
+    progress: float | None = None  # 0.0 - 1.0
 
 
 class Artifact(BaseModel):
@@ -46,10 +46,10 @@ class Artifact(BaseModel):
 
     id: str = Field(default_factory=lambda: uuid4().hex)
     type: str = "text"  # text, file, data
-    title: Optional[str] = None
-    description: Optional[str] = None
+    title: str | None = None
+    description: str | None = None
     content: Any  # text str, dict (for data), or file info
-    metadata: Dict[str, Any] = Field(default_factory=dict)
+    metadata: dict[str, Any] = Field(default_factory=dict)
     created_at: str = Field(default_factory=lambda: datetime.utcnow().isoformat())
 
 
@@ -57,13 +57,13 @@ class Task(BaseModel):
     """A2A Task — unit of work."""
 
     id: str = Field(default_factory=lambda: uuid4().hex)
-    session_id: Optional[str] = None
+    session_id: str | None = None
     status: TaskStatus = Field(
         default_factory=lambda: TaskStatus(state=TaskState.PENDING)
     )
-    artifacts: List[Artifact] = Field(default_factory=list)
-    history: List[A2AMessage] = Field(default_factory=list)
-    metadata: Dict[str, Any] = Field(default_factory=dict)
+    artifacts: list[Artifact] = Field(default_factory=list)
+    history: list[A2AMessage] = Field(default_factory=list)
+    metadata: dict[str, Any] = Field(default_factory=dict)
     created_at: str = Field(default_factory=lambda: datetime.utcnow().isoformat())
     updated_at: str = Field(default_factory=lambda: datetime.utcnow().isoformat())
 
@@ -73,8 +73,8 @@ class Task(BaseModel):
     def update_status(
         self,
         state: TaskState,
-        message: Optional[A2AMessage] = None,
-        progress: Optional[float] = None,
+        message: A2AMessage | None = None,
+        progress: float | None = None,
     ) -> None:
         self.status = TaskStatus(
             state=state,

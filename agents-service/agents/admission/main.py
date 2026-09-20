@@ -6,9 +6,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
 import uvicorn
 
-from agents.base.a2a_server import A2AServer
 from agents.admission.agent import admission_agent
 from agents.admission.card import ADMISSION_CARD
+from agents.base.a2a_server import A2AServer
 
 ADMISSION_CONFIG = {
     "host": "0.0.0.0",

@@ -1,7 +1,7 @@
 """API v1 endpoints module."""
 from fastapi import APIRouter
 
-from api.endpoints import animate, avatars, webrtc, health
+from api.endpoints import animate, avatars, health, webrtc
 
 api_router = APIRouter()
 api_router.include_router(health.router, prefix="/health", tags=["health"])

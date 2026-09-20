@@ -5,8 +5,6 @@ import { useChatStore } from "@/lib/store/chat";
 import { useSettingsStore } from "@/lib/store/settings";
 import type { ChatChunk } from "@/lib/types/chat";
 
-const WS_BASE = process.env.NEXT_PUBLIC_WS_URL || "ws://localhost:8000";
-
 export function useChat() {
   const {
     currentSessionId,
@@ -16,6 +14,7 @@ export function useChat() {
     addMessage,
     updateMessage,
     appendToMessage,
+    clearHistory,
     setStreaming,
   } = useChatStore();
 
@@ -23,33 +22,94 @@ export function useChat() {
   const streamEnabled = useSettingsStore((s) => s.streamResponses);
 
   const wsRef = useRef<WebSocket | null>(null);
+  const handleChunkRef = useRef<(chunk: ChatChunk) => void>(() => {});
+  const reconnectDelayRef = useRef(1000);
+  const reconnectTimerRef = useRef<NodeJS.Timeout | null>(null);
   const [connected, setConnected] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Ensure session
-  useEffect(() => {
-    if (!currentSessionId) {
-      createSession();
+  const getWsBase = () => {
+    if (typeof window === "undefined") return "";
+    if (process.env.NEXT_PUBLIC_WS_URL) return process.env.NEXT_PUBLIC_WS_URL;
+    const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
+    return `${proto}//${window.location.host}/ws`;
+  };
+
+  // Always-fresh handleChunk via ref
+  handleChunkRef.current = (chunk: ChatChunk) => {
+    const sessionId = useChatStore.getState().currentSessionId;
+    const msgId = useChatStore.getState().streamingMessageId;
+    if (!sessionId) return;
+
+    switch (chunk.type) {
+      case "content": {
+        const text = chunk.delta || (chunk as any).content || "";
+        if (text && msgId) {
+          appendToMessage(sessionId, msgId, text);
+        }
+        break;
+      }
+      case "metadata": {
+        if (msgId && chunk.metadata) {
+          updateMessage(sessionId, msgId, {
+            metadata: { ...chunk.metadata },
+          });
+        }
+        break;
+      }
+      case "audio": {
+        if (msgId && chunk.audio_url) {
+          updateMessage(sessionId, msgId, {
+            metadata: { audio_url: chunk.audio_url },
+          });
+        }
+        break;
+      }
+      case "avatar":
+      case "video": {
+        const videoUrl = chunk.avatar_video_url || (chunk as any).video_url;
+        if (videoUrl && msgId) {
+          updateMessage(sessionId, msgId, {
+            metadata: { avatar_video_url: videoUrl },
+          });
+        }
+        break;
+      }
+      case "done":
+      case "end": {
+        setStreaming(false);
+        break;
+      }
+      case "error": {
+        setError(chunk.error || "Unknown error");
+        setStreaming(false);
+        break;
+      }
     }
-  }, [currentSessionId, createSession]);
+  };
 
   const connect = useCallback(() => {
     if (wsRef.current?.readyState === WebSocket.OPEN) return;
     if (wsRef.current) wsRef.current.close();
 
-    const ws = new WebSocket(`${WS_BASE}/api/v1/chat/ws`);
+    const base = getWsBase();
+    if (!base) return;
+
+    const ws = new WebSocket(`${base}/api/v1/chat/ws`);
 
     ws.onopen = () => {
       setConnected(true);
       setError(null);
+      reconnectDelayRef.current = 1000;
     };
 
     ws.onclose = () => {
       setConnected(false);
-      // Auto-reconnect after delay
-      setTimeout(() => {
+      const delay = Math.min(reconnectDelayRef.current, 30000);
+      reconnectDelayRef.current = delay * 2;
+      reconnectTimerRef.current = setTimeout(() => {
         if (!wsRef.current || wsRef.current === ws) connect();
-      }, 3000);
+      }, delay);
     };
 
     ws.onerror = (e) => {
@@ -60,7 +120,7 @@ export function useChat() {
     ws.onmessage = (event) => {
       try {
         const data: ChatChunk = JSON.parse(event.data);
-        handleChunk(data);
+        handleChunkRef.current(data);
       } catch (e) {
         console.error("Failed to parse WS message", e);
       }
@@ -69,60 +129,20 @@ export function useChat() {
     wsRef.current = ws;
   }, []);
 
-  const handleChunk = useCallback(
-    (chunk: ChatChunk) => {
-      const sessionId = useChatStore.getState().currentSessionId;
-      if (!sessionId) return;
+  // Ensure session
+  useEffect(() => {
+    if (!currentSessionId) {
+      createSession();
+    }
+  }, [currentSessionId, createSession]);
 
-      switch (chunk.type) {
-        case "content": {
-          if (chunk.delta && streamingMessageId) {
-            appendToMessage(sessionId, streamingMessageId, chunk.delta);
-          }
-          break;
-        }
-        case "metadata": {
-          if (streamingMessageId && chunk.metadata) {
-            updateMessage(sessionId, streamingMessageId, {
-              metadata: { ...chunk.metadata },
-            });
-          }
-          break;
-        }
-        case "audio": {
-          if (streamingMessageId && chunk.audio_url) {
-            updateMessage(sessionId, streamingMessageId, {
-              metadata: { audio_url: chunk.audio_url },
-            });
-          }
-          break;
-        }
-        case "avatar": {
-          if (streamingMessageId && chunk.avatar_video_url) {
-            updateMessage(sessionId, streamingMessageId, {
-              metadata: { avatar_video_url: chunk.avatar_video_url },
-            });
-          }
-          break;
-        }
-        case "done": {
-          setStreaming(false);
-          break;
-        }
-        case "error": {
-          setError(chunk.error || "Unknown error");
-          setStreaming(false);
-          break;
-        }
-      }
-    },
-    [streamingMessageId, appendToMessage, updateMessage, setStreaming],
-  );
-
-  // Connect on mount
+  // Auto-connect on mount
   useEffect(() => {
     connect();
     return () => {
+      if (reconnectTimerRef.current) {
+        clearTimeout(reconnectTimerRef.current);
+      }
       if (wsRef.current) {
         wsRef.current.close();
         wsRef.current = null;
@@ -138,10 +158,8 @@ export function useChat() {
       const sessionId = useChatStore.getState().currentSessionId;
       if (!sessionId) return;
 
-      // Add user message
       addMessage(sessionId, { role: "user", content: text });
 
-      // Add placeholder assistant message
       const assistantId = addMessage(sessionId, {
         role: "assistant",
         content: "",
@@ -149,7 +167,6 @@ export function useChat() {
 
       setStreaming(true, assistantId);
 
-      // Send via WebSocket if connected, else HTTP
       if (wsRef.current?.readyState === WebSocket.OPEN && streamEnabled) {
         wsRef.current.send(
           JSON.stringify({
@@ -160,7 +177,6 @@ export function useChat() {
           }),
         );
       } else {
-        // Fallback to HTTP
         try {
           const { backendApi } = await import("@/lib/api/backend");
           const response = await backendApi.sendMessage({
@@ -191,9 +207,17 @@ export function useChat() {
     setStreaming(false);
   }, [setStreaming]);
 
+  const clearChat = useCallback(() => {
+    const sessionId = useChatStore.getState().currentSessionId;
+    if (sessionId) {
+      clearHistory(sessionId);
+    }
+  }, [clearHistory]);
+
   return {
     sendMessage,
     stop,
+    clearChat,
     connected,
     isStreaming,
     error,

@@ -1,14 +1,15 @@
 """Core module."""
-from core.config import settings, get_settings
-from core.logging import setup_logging, get_logger
+from core.config import get_settings, settings
 from core.exceptions import (
-    AppException,
-    ModelLoadError,
     AnimationError,
-    VideoProcessingError,
+    AppException,
     AvatarNotFoundError,
+    AvatarServiceError,
+    ModelLoadError,
     ValidationError,
+    VideoProcessingError,
 )
+from core.logging import get_logger, setup_logging
 
 __all__ = [
     "settings",
@@ -16,6 +17,7 @@ __all__ = [
     "setup_logging",
     "get_logger",
     "AppException",
+    "AvatarServiceError",
     "ModelLoadError",
     "AnimationError",
     "VideoProcessingError",

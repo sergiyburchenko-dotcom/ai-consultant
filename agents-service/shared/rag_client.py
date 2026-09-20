@@ -1,6 +1,8 @@
 """RAG client (ChromaDB + BGE-M3 embeddings)."""
+import asyncio
+import contextlib
 import uuid
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 import httpx
 
@@ -19,15 +21,42 @@ class RAGClient:
         self.collection = collection_name
         self.top_k = settings.RAG_TOP_K
         self.score_threshold = settings.RAG_SCORE_THRESHOLD
-        self._client: Optional[httpx.AsyncClient] = None
+        self._client: httpx.AsyncClient | None = None
+        self._loop: asyncio.AbstractEventLoop | None = None
 
     async def _get_client(self) -> httpx.AsyncClient:
-        if self._client is None or self._client.is_closed:
+        # httpx clients bind to the creating event loop: recreate after restart
+        try:
+            running = asyncio.get_running_loop()
+        except RuntimeError:
+            running = None
+        if (
+            self._client is None
+            or self._client.is_closed
+            or (running is not None and self._loop is not None and running is not self._loop)
+        ):
+            if self._client is not None and not self._client.is_closed:
+                with contextlib.suppress(Exception):
+                    await self._client.aclose()
             self._client = httpx.AsyncClient(
                 base_url=self.base_url,
                 timeout=httpx.Timeout(30.0, connect=5.0),
             )
+            self._loop = running
         return self._client
+
+    async def _resolve_collection_id(self) -> str:
+        """Resolve collection name to UUID (ChromaDB 0.4.x requires UUID in query URL)."""
+        if hasattr(self, '_collection_id') and self._collection_id:
+            return self._collection_id
+        client = await self._get_client()
+        r = await client.post(
+            "/api/v1/collections",
+            json={"name": self.collection, "get_or_create": True},
+        )
+        r.raise_for_status()
+        self._collection_id = r.json()["id"]
+        return self._collection_id
 
     async def close(self):
         if self._client and not self._client.is_closed:
@@ -36,10 +65,10 @@ class RAGClient:
     async def query(
         self,
         question: str,
-        top_k: Optional[int] = None,
-        where: Optional[Dict[str, Any]] = None,
-        include: Optional[List[str]] = None,
-    ) -> List[Dict[str, Any]]:
+        top_k: int | None = None,
+        where: dict[str, Any] | None = None,
+        include: list[str] | None = None,
+    ) -> list[dict[str, Any]]:
         """
         Query knowledge base for relevant documents.
 
@@ -52,8 +81,9 @@ class RAGClient:
             # 1. Embed question
             query_embedding = await embedding_service.embed_text(question)
 
-            # 2. Query ChromaDB
+            # 2. Query ChromaDB (use UUID - ChromaDB 0.4.x requires it for queries)
             client = await self._get_client()
+            collection_id = await self._resolve_collection_id()
             payload = {
                 "query_embeddings": [query_embedding],
                 "n_results": top_k,
@@ -63,7 +93,7 @@ class RAGClient:
                 payload["where"] = where
 
             r = await client.post(
-                f"/api/v1/collections/{self.collection}/query",
+                f"/api/v1/collections/{collection_id}/query",
                 json=payload,
             )
             r.raise_for_status()
@@ -79,8 +109,9 @@ class RAGClient:
             for i, doc in enumerate(documents):
                 # ChromaDB returns L2 distance; convert to similarity
                 distance = distances[i] if i < len(distances) else 1.0
-                # Cosine similarity: 1 - (L2_normalized^2 / 2)
-                score = max(0.0, 1.0 - (distance / 2.0))
+                # L2 distance with unnormalized vectors can be large.
+                # Use inverse distance: score = 1 / (1 + distance)
+                score = 1.0 / (1.0 + distance)
 
                 if score < self.score_threshold:
                     continue
@@ -114,10 +145,10 @@ class RAGClient:
 
     async def add_documents(
         self,
-        texts: List[str],
-        metadatas: Optional[List[Dict[str, Any]]] = None,
-        ids: Optional[List[str]] = None,
-    ) -> List[str]:
+        texts: list[str],
+        metadatas: list[dict[str, Any]] | None = None,
+        ids: list[str] | None = None,
+    ) -> list[str]:
         """Add documents to knowledge base."""
         if not texts:
             return []
@@ -128,6 +159,7 @@ class RAGClient:
         embeddings = await embedding_service.embed_texts(texts)
 
         client = await self._get_client()
+        collection_id = await self._resolve_collection_id()
         payload = {
             "ids": ids,
             "documents": texts,
@@ -135,7 +167,7 @@ class RAGClient:
             "embeddings": embeddings,
         }
         r = await client.post(
-            f"/api/v1/collections/{self.collection}/add",
+            f"/api/v1/collections/{collection_id}/add",
             json=payload,
         )
         r.raise_for_status()
@@ -162,7 +194,7 @@ class MultiCollectionRAG:
     }
 
     def __init__(self):
-        self._clients: Dict[str, RAGClient] = {}
+        self._clients: dict[str, RAGClient] = {}
 
     def get(self, domain: str) -> RAGClient:
         """Get RAG client for domain."""
@@ -174,9 +206,9 @@ class MultiCollectionRAG:
     async def query_all(
         self,
         question: str,
-        domains: Optional[List[str]] = None,
+        domains: list[str] | None = None,
         top_k_per_domain: int = 3,
-    ) -> List[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         """Query multiple collections and merge results."""
         import asyncio
 
@@ -185,7 +217,7 @@ class MultiCollectionRAG:
         results_lists = await asyncio.gather(*tasks, return_exceptions=True)
 
         merged = []
-        for domain, results in zip(domains, results_lists):
+        for domain, results in zip(domains, results_lists, strict=False):
             if isinstance(results, Exception):
                 continue
             for r in results:

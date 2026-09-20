@@ -1,7 +1,7 @@
 """Whisper transcriber using faster-whisper."""
 import time
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Union
+from typing import Any
 
 import numpy as np
 
@@ -45,9 +45,9 @@ class WhisperTranscriber:
 
     def __init__(self):
         self.model = None
-        self.model_name: Optional[str] = None
-        self.device: Optional[str] = None
-        self.compute_type: Optional[str] = None
+        self.model_name: str | None = None
+        self.device: str | None = None
+        self.compute_type: str | None = None
         self._loaded = False
 
     async def load(self) -> None:
@@ -93,24 +93,24 @@ class WhisperTranscriber:
             raise ModelLoadError(
                 "faster-whisper is not installed. "
                 "Run: pip install faster-whisper"
-            )
+            ) from e
         except Exception as e:
             logger.error("whisper_model_load_failed", error=str(e))
-            raise ModelLoadError(f"Failed to load Whisper model: {str(e)}")
+            raise ModelLoadError(f"Failed to load Whisper model: {e!s}") from e
 
     async def transcribe(
         self,
-        audio: Union[np.ndarray, str, Path, bytes],
-        language: Optional[str] = None,
+        audio: np.ndarray | str | Path | bytes,
+        language: str | None = None,
         task: str = "transcribe",
-        beam_size: Optional[int] = None,
-        best_of: Optional[int] = None,
-        temperature: Optional[float] = None,
-        initial_prompt: Optional[str] = None,
+        beam_size: int | None = None,
+        best_of: int | None = None,
+        temperature: float | None = None,
+        initial_prompt: str | None = None,
         word_timestamps: bool = True,
-        vad_filter: Optional[bool] = None,
+        vad_filter: bool | None = None,
         **kwargs,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """
         Transcribe audio to text.
 
@@ -132,8 +132,8 @@ class WhisperTranscriber:
 
         try:
             # Use defaults from settings
-            beam_size = beam_size or settings.WHISPER_BEAM_SIZE
-            best_of = best_of or settings.WHISPER_BEST_OF
+            beam_size = beam_size if beam_size is not None else settings.WHISPER_BEAM_SIZE
+            best_of = best_of if best_of is not None else settings.WHISPER_BEST_OF
             temperature = temperature if temperature is not None else settings.WHISPER_TEMPERATURE
             initial_prompt = initial_prompt or settings.WHISPER_INITIAL_PROMPT
             vad_filter = vad_filter if vad_filter is not None else settings.VAD_FILTER
@@ -229,12 +229,12 @@ class WhisperTranscriber:
 
         except Exception as e:
             logger.error("transcription_failed", error=str(e))
-            raise TranscriptionError(f"Transcription failed: {str(e)}")
+            raise TranscriptionError(f"Transcription failed: {e!s}") from e
 
     async def transcribe_segments_stream(
         self,
-        audio: Union[np.ndarray, str, Path],
-        language: Optional[str] = None,
+        audio: np.ndarray | str | Path,
+        language: str | None = None,
         **kwargs,
     ):
         """Transcribe and yield segments as they're generated."""

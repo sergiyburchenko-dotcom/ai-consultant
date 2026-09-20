@@ -1,0 +1,108 @@
+name: Bug Report
+description: Report a bug or unexpected behavior
+title: "[Bug]: "
+labels: ["bug", "triage"]
+assignees: []
+
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug. Please fill out the template below.
+
+  - type: dropdown
+    id: service
+    attributes:
+      label: Affected Service
+      description: Which service is affected?
+      options:
+        - backend
+        - llm-service
+        - stt-service
+        - tts-service
+        - avatar-service
+        - agents-service (orchestrator)
+        - specialist agent (faq / admission / faculty / career / documents)
+        - frontend
+        - infrastructure
+        - documentation
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: Bug Description
+      description: A clear and concise description of what the bug is.
+      placeholder: |
+        The avatar does not lip-sync when the agent responds in Ukrainian.
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to Reproduce
+      description: Steps to reproduce the behavior
+      placeholder: |
+        1. Open chat at http://localhost:3000
+        2. Send message "Привіт" in Ukrainian
+        3. Observe avatar
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected Behavior
+      description: What did you expect to happen?
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual Behavior
+      description: What actually happened?
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs / Screenshots
+      description: Relevant log output or screenshots
+      render: shell
+
+  - type: input
+    id: version
+    attributes:
+      label: Commit / Version
+      description: Git commit SHA, branch, or tag
+      placeholder: "main @ abc1234"
+
+  - type: dropdown
+    id: environment
+    attributes:
+      label: Environment
+      description: Where did you encounter this?
+      options:
+        - Local Docker Compose
+        - Production server
+        - GitHub Actions CI
+        - Other
+    validations:
+      required: true
+
+  - type: dropdown
+    id: priority
+    attributes:
+      label: Severity
+      description: How severe is this bug?
+      options:
+        - Critical (system down, data loss)
+        - High (main feature broken)
+        - Medium (feature partially broken)
+        - Low (cosmetic, minor inconvenience)
+    validations:
+      required: true

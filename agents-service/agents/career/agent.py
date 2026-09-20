@@ -1,7 +1,7 @@
 """Career agent."""
-from agents.specialist_base import SpecialistAgent
-from agents.career.system_prompt import CAREER_SYSTEM_PROMPT
 from agents.career.card import CAREER_CARD
+from agents.career.system_prompt import CAREER_SYSTEM_PROMPT
+from agents.specialist_base import SpecialistAgent
 
 career_agent = SpecialistAgent(
     name="career_agent",
