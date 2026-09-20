@@ -198,3 +198,4 @@ with WS access). Query: short greeting, staggered starts.
   queues, not rejects). GPU steady at 92 pct - no leak.
 - vs single-user 4.7s: ~2-3x slower under load. Matches P7-S3 recipe trigger:
   add orchestrator replica when sustained p50 >15s.
+- Duplicate backup: root also runs backup.sh daily at 03:00 (admin2 runs 02:00). Root-owned files pile up (admin2 retention cannot delete them). Remove with: `sudo crontab -l | grep -v backup.sh | sudo crontab -` (verify with `sudo crontab -l` first). Needs sudo - NOT yet executed.
