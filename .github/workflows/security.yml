@@ -163,33 +163,24 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Run Hadolint
-        uses: hadolint/hadolint-action@v3.1.0
-        with:
-          dockerfile: |
-            backend/Dockerfile
-            llm-service/Dockerfile
-            stt-service/Dockerfile
-            tts-service/Dockerfile
-            avatar-service/Dockerfile
-            agents-service/Dockerfile
-            agents-service/Dockerfile.agent
-            agents-service/Dockerfile.orchestrator
-            frontend/Dockerfile
-          # Fail on warnings. Most checks are addressed in Dockerfiles:
-          # - DL3007: FROM tags pinned (python:3.10.13-slim-bookworm, etc.)
-          # - DL3008: apt-get packages pinned to Debian/Ubuntu stable versions
-          # - DL3009: rm -rf /var/lib/apt/lists/* after every apt-get install
-          # - DL3020: use COPY (no ADD in any Dockerfile)
-          # - DL3025: all CMD/ENTRYPOINT use JSON array format
-          # - DL3018: N/A (we use apt, not apk)
-          # - DL3047/DL3048: N/A (no wget, no invalid labels)
-          failure-threshold: warning
-          # Only keep ignores for cases that are intentional design choices:
-          # - DL3013: pip versions are in requirements.txt (not inline)
-          # - DL3059: multiple consecutive RUN for layer optimization
-          ignore: |
-            DL3013,
-            DL3059
+        # NOTE: hadolint-action@v3 has a flaky withBinaryFile crash; run the
+        # binary directly via docker instead (same as actionlint pattern).
+        run: |
+          docker run --rm \
+            -v "${GITHUB_WORKSPACE}:/repo" \
+            -w /repo \
+            hadolint/hadolint:v2.12.0 \
+            hadolint --failure-threshold warning \
+              --ignore DL3013 --ignore DL3059 \
+              backend/Dockerfile \
+              llm-service/Dockerfile \
+              stt-service/Dockerfile \
+              tts-service/Dockerfile \
+              avatar-service/Dockerfile \
+              agents-service/Dockerfile \
+              agents-service/Dockerfile.agent \
+              agents-service/Dockerfile.orchestrator \
+              frontend/Dockerfile
 
   # ==================== Docker Image Scanning (Trivy) ====================
   trivy:
@@ -203,7 +194,7 @@ jobs:
       - name: Build tts-service for scanning (smallest CPU-only image)
         run: docker build -t tts-scan:test ./tts-service
       - name: Run Trivy vulnerability scanner
-        uses: aquasecurity/trivy-action@0.24.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: tts-scan:test
           format: 'sarif'
