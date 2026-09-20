@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Header } from "@/components/layout/Header";
 import { ChatContainer } from "@/components/chat/ChatContainer";
 import { AvatarPlayer } from "@/components/avatar/AvatarPlayer";
@@ -12,7 +12,14 @@ import { MessageSquare, X, Settings } from "lucide-react";
 
 export default function ChatPage() {
   const avatarEnabled = useSettingsStore((s) => s.avatarEnabled);
-  const [showAvatar, setShowAvatar] = useState(avatarEnabled);
+  // Mobile lands on chat (avatar fullscreen would trap small screens);
+  // desktop keeps the sidebar when enabled.
+  const [showAvatar, setShowAvatar] = useState(false);
+  useEffect(() => {
+    if (avatarEnabled && window.matchMedia("(min-width: 1024px)").matches) {
+      setShowAvatar(true);
+    }
+  }, [avatarEnabled]);
   const [showSelector, setShowSelector] = useState(false);
   const { audioBlob, isSpeaking } = useAutoTts();
 
@@ -55,7 +62,7 @@ export default function ChatPage() {
         {/* Mobile toggle */}
         <button
           onClick={() => setShowAvatar((s) => !s)}
-          className="fixed bottom-20 right-4 z-30 flex h-12 w-12 items-center justify-center rounded-full bg-primary-600 text-white shadow-lg lg:hidden"
+          className="fixed bottom-20 right-4 z-50 flex h-12 w-12 items-center justify-center rounded-full bg-primary-600 text-white shadow-lg lg:hidden"
           aria-label="Toggle avatar"
         >
           {showAvatar ? <X className="h-5 w-5" /> : <MessageSquare className="h-5 w-5" />}
@@ -64,6 +71,13 @@ export default function ChatPage() {
         {showAvatar && (
           <div className="fixed inset-0 z-40 bg-black lg:hidden">
             <AvatarPlayer audioBlob={audioBlob} isSpeaking={isSpeaking} />
+            <button
+              onClick={() => setShowAvatar(false)}
+              className="absolute right-3 top-3 z-50 flex h-10 w-10 items-center justify-center rounded-full bg-black/50 text-white hover:bg-black/70"
+              aria-label="Закрити аватар"
+            >
+              <X className="h-5 w-5" />
+            </button>
           </div>
         )}
       </div>
