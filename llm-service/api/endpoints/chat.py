@@ -1,18 +1,19 @@
 """Chat completion endpoints (OpenAI-compatible)."""
+
 import json
 import time
 import uuid
-from typing import AsyncIterator, List
+from collections.abc import AsyncIterator
 
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
 
 from core.config import settings
 from core.logging import get_logger
-from models.schemas import (
+from schemas import (
+    ChatCompletionChoice,
     ChatCompletionChunk,
     ChatCompletionChunkChoice,
-    ChatCompletionChoice,
     ChatCompletionRequest,
     ChatCompletionResponse,
     ChatMessage,
@@ -40,9 +41,7 @@ def _build_options(request: ChatCompletionRequest) -> dict:
     if request.frequency_penalty is not None:
         options["frequency_penalty"] = request.frequency_penalty
     if request.stop is not None:
-        options["stop"] = (
-            request.stop if isinstance(request.stop, list) else [request.stop]
-        )
+        options["stop"] = request.stop if isinstance(request.stop, list) else [request.stop]
 
     # Default num_ctx if not set
     options.setdefault("num_ctx", settings.LLM_CONTEXT_LENGTH)
@@ -68,13 +67,10 @@ async def chat_completions(request: ChatCompletionRequest):
 
     # Limit messages
     if len(request.messages) > settings.MAX_MESSAGES:
-        request.messages = request.messages[-settings.MAX_MESSAGES:]
+        request.messages = request.messages[-settings.MAX_MESSAGES :]
 
     # Convert messages to Ollama format
-    messages = [
-        {"role": m.role, "content": m.content}
-        for m in request.messages
-    ]
+    messages = [{"role": m.role, "content": m.content} for m in request.messages]
 
     options = _build_options(request)
 
@@ -104,9 +100,7 @@ async def chat_completions(request: ChatCompletionRequest):
         response_message = result.get("message", {})
 
         # Usage
-        prompt_tokens = _count_tokens_estimate(
-            " ".join(m["content"] for m in messages)
-        )
+        prompt_tokens = _count_tokens_estimate(" ".join(m["content"] for m in messages))
         completion_tokens = result.get("eval_count", 0)
         total_tokens = prompt_tokens + completion_tokens
 
@@ -121,9 +115,7 @@ async def chat_completions(request: ChatCompletionRequest):
                         role=response_message.get("role", "assistant"),
                         content=response_message.get("content", ""),
                     ),
-                    finish_reason=(
-                        "stop" if result.get("done") else "length"
-                    ),
+                    finish_reason=("stop" if result.get("done") else "length"),
                 )
             ],
             usage=UsageInfo(
@@ -134,12 +126,12 @@ async def chat_completions(request: ChatCompletionRequest):
         )
     except Exception as e:
         logger.error("chat_completion_failed", error=str(e))
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=str(e)) from e
 
 
 async def _stream_chat_completion(
     model: str,
-    messages: List[dict],
+    messages: list[dict],
     options: dict,
     format: str | None = None,
     keep_alive: str | None = None,

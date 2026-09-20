@@ -1,8 +1,7 @@
 """Avatar service: FastAPI app for audio-driven avatar animation."""
 import asyncio
-import sys
 import time
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 
 import uvicorn
@@ -13,13 +12,21 @@ from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from prometheus_client import (
     CONTENT_TYPE_LATEST,
-    Counter,
     Gauge,
     Histogram,
     generate_latest,
 )
 
 from api.v1 import api_router
+
+try:
+    from api.endpoints.mediasoup import router as mediasoup_router
+    MEDIASOUP_AVAILABLE = True
+except ImportError as e:
+    MEDIASOUP_AVAILABLE = False
+    mediasoup_router = None
+    import logging as _logging
+    _logging.warning(f"Mediasoup module unavailable: {e}")
 from core.config import settings
 from core.exceptions import (
     AnimationError,
@@ -28,28 +35,28 @@ from core.exceptions import (
     ModelLoadError,
     ValidationError,
 )
-from core.logging import configure_logging, get_logger
+from core.logging import get_logger, setup_logging
 from services.audio2video_pipeline import audio2video_pipeline
 from services.avatar_manager import avatar_manager
 from services.webrtc_streamer import webrtc_streamer
 
 # Configure logging
-configure_logging(settings.LOG_LEVEL, settings.LOG_FORMAT)
+setup_logging(settings.LOG_LEVEL, settings.LOG_FORMAT)
 logger = get_logger(__name__)
 
 # ==================== PROMETHEUS METRICS ====================
-ANIMATION_REQUESTS = Counter(
-    "avatar_animation_requests_total",
+ANIMATION_REQUESTS = Gauge(
+    "avanim",
     "Total animation requests",
     ["avatar_id", "status"],
 )
 ANIMATION_DURATION = Histogram(
-    "avatar_animation_duration_seconds",
+    "avdur",
     "Animation processing duration",
     buckets=[0.1, 0.5, 1, 2, 5, 10, 30, 60],
 )
-FRAMES_GENERATED = Counter(
-    "avatar_frames_generated_total",
+FRAMES_GENERATED = Gauge(
+    "avframes",
     "Total frames generated",
     ["avatar_id"],
 )
@@ -106,13 +113,14 @@ async def lifespan(app: FastAPI):
 
     if preload_task and not preload_task.done():
         preload_task.cancel()
-        try:
+        with suppress(asyncio.CancelledError):
             await preload_task
-        except asyncio.CancelledError:
-            pass
 
     await webrtc_streamer.shutdown()
     await audio2video_pipeline.shutdown()
+
+    from api.endpoints.mediasoup import disconnect_all
+    await disconnect_all()
 
     logger.info("avatar_service_stopped")
 
@@ -204,6 +212,8 @@ async def avatar_service_error_handler(request: Request, exc: AvatarServiceError
 
 # ==================== ROUTES ====================
 app.include_router(api_router, prefix="/api/v1")
+if MEDIASOUP_AVAILABLE and mediasoup_router:
+    app.include_router(mediasoup_router, prefix="/api/v1")
 
 # Static files (avatar images)
 if Path(settings.AVATAR_ASSETS_DIR).exists():
@@ -233,6 +243,12 @@ async def root():
     }
 
 
+@app.get("/health", tags=["root"])
+async def health():
+    """Health check (used by backend)."""
+    return {"status": "ok", "service": "avatar-service", "version": settings.SERVICE_VERSION}
+
+
 @app.get("/metrics", tags=["monitoring"])
 async def prometheus_metrics():
     """Prometheus metrics endpoint."""
@@ -248,13 +264,11 @@ async def prometheus_metrics():
 # ==================== MAIN ====================
 if __name__ == "__main__":
     uvicorn.run(
-        "main:app",
+        app,
         host="0.0.0.0",
         port=settings.SERVICE_PORT,
         workers=settings.UVICORN_WORKERS,
         log_level=settings.LOG_LEVEL.lower(),
         access_log=True,
         timeout_keep_alive=300,
-        limit_concurrency=settings.MAX_CONCURRENT_REQUESTS,
-        limit_max_requests=10000,
     )

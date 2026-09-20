@@ -1,6 +1,5 @@
 """Avatar Service configuration."""
 from functools import lru_cache
-from typing import Dict, List, Optional
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -18,6 +17,13 @@ class Settings(BaseSettings):
     # General
     PROJECT_NAME: str = "Avatar Service"
     VERSION: str = "1.0.0"
+    SERVICE_NAME: str = "avatar-service"
+    SERVICE_VERSION: str = "1.0.0"
+    SERVICE_PORT: int = 8001
+    PRELOAD_MODEL: bool = True
+    UVICORN_WORKERS: int = 1
+    MAX_CONCURRENT_REQUESTS: int = 20
+    TEMP_DIR: str = "/tmp/avatar-temp"
     ENVIRONMENT: str = "production"
     DEBUG: bool = False
     LOG_LEVEL: str = "INFO"
@@ -28,11 +34,11 @@ class Settings(BaseSettings):
     HOST: str = "0.0.0.0"
     PORT: int = 8001
     WORKERS: int = 1
-    CORS_ORIGINS: List[str] = ["*"]
+    CORS_ORIGINS: list[str] = ["*"]
 
     # LivePortrait
-    LIVEPORTRAIT_REPO: str = "https://github.com/Winfredy/SadTalker.git"
-    LIVEPORTRAIT_MODEL_DIR: str = "./models/liveportrait"
+    LIVEPORTRAIT_REPO: str = "https://github.com/KwaiVGI/LivePortrait.git"
+    LIVEPORTRAIT_MODEL_DIR: str = "/app/models/liveportrait"
     LIVEPORTRAIT_USE_HALF_PRECISION: bool = True  # FP16
     LIVEPORTRAIT_USE_MIXED_PRECISION: bool = True
 
@@ -45,11 +51,11 @@ class Settings(BaseSettings):
     DEFAULT_FPS: int = 25
     DEFAULT_QUALITY: str = "high"  # low, medium, high, ultra
     DEFAULT_RESOLUTION: str = "512x512"  # 256x256, 512x512, 720x720
-    SUPPORTED_RESOLUTIONS: List[str] = ["256x256", "512x512", "720x720", "1024x1024"]
+    SUPPORTED_RESOLUTIONS: list[str] = ["256x256", "512x512", "720x720", "1024x1024"]
 
     # Audio
     DEFAULT_SAMPLE_RATE: int = 16000
-    SUPPORTED_AUDIO_FORMATS: List[str] = ["wav", "mp3", "ogg", "flac"]
+    SUPPORTED_AUDIO_FORMATS: list[str] = ["wav", "mp3", "ogg", "flac"]
     AUDIO_CHUNK_DURATION: float = 1.0  # seconds for streaming
 
     # Video
@@ -66,7 +72,7 @@ class Settings(BaseSettings):
     # Avatars
     AVATAR_ASSETS_DIR: str = "./assets"
     DEFAULT_AVATAR: str = "consultant_avatar"
-    AVATAR_FORMATS: List[str] = ["jpg", "jpeg", "png", "webp"]
+    AVATAR_FORMATS: list[str] = ["jpg", "jpeg", "png", "webp"]
 
     # Limits
     MAX_CONCURRENT_ANIMATIONS: int = 2
@@ -81,12 +87,23 @@ class Settings(BaseSettings):
 
     # WebRTC
     ENABLE_WEBRTC: bool = True
-    WEBRTC_ICE_SERVERS: List[Dict] = [
-        {"urls": ["stun:stun.l.google.com:19302"]}
+    WEBRTC_ICE_SERVERS: list[dict] = [
+        {"urls": ["stun:stun.l.google.com:19302"]},
+    ]
+    WEBRTC_ICE_SERVERS_INTERNAL: list[dict] = [
+        {"urls": ["stun:stun.l.google.com:19302"]},
     ]
     WEBRTC_VIDEO_CODEC: str = "VP8"  # VP8, VP9, H264
     WEBRTC_VIDEO_BITRATE: int = 1500000  # 1.5 Mbps
     WEBRTC_AUDIO_BITRATE: int = 64000  # 64 kbps
+    WEBRTC_SESSION_TIMEOUT: int = 300  # 5 minutes
+
+    # mediasoup SFU
+    MEDIASOUP_URL: str = "http://mediasoup-service:4000"
+    MEDIASOUP_ROOM: str = "avatar-room"
+
+    # Internal auth
+    INTERNAL_SERVICE_TOKEN: str = ""
 
     # Streaming
     STREAMING_CHUNK_MS: int = 200  # 200ms chunks
@@ -102,7 +119,7 @@ class Settings(BaseSettings):
     HF_HOME: str = "/root/.cache/huggingface"
 
 
-@lru_cache()
+@lru_cache
 def get_settings() -> Settings:
     """Get cached settings."""
     return Settings()

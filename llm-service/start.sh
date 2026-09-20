@@ -8,11 +8,17 @@ echo "======================================"
 echo "  LLM Service - Startup"
 echo "======================================"
 
+# Start Ollama in background
+echo "→ Starting Ollama server..."
+nohup ollama serve > /tmp/ollama.log 2>&1 &
+OLLAMA_PID=$!
+echo "  ✓ Ollama started (PID: $OLLAMA_PID)"
+
 # Configuration
 DEFAULT_MODEL=${DEFAULT_MODEL:-llama3.1:8b-instruct-q5_K_M}
 FALLBACK_MODEL=${FALLBACK_MODEL:-mistral:7b-instruct-q5_K_M}
 CUSTOM_MODEL_NAME=${CUSTOM_MODEL_NAME:-consultant-uk}
-EMBEDDING_MODEL=${EMBEDDING_MODEL:-bge-m3}
+EMBEDDING_MODEL=${EMBEDDING_MODEL:-nomic-embed-text}
 
 # ============================================
 # 1. Wait for Ollama
@@ -182,5 +188,5 @@ exec python3 -m uvicorn main:app \
     --host "${HOST:-0.0.0.0}" \
     --port "${PORT:-8004}" \
     --workers "${WORKERS:-1}" \
-    --log-level "${LOG_LEVEL:-info,,}" \
+    --log-level "$(echo ${LOG_LEVEL:-info} | tr '[:upper:]' '[:lower:]')" \
     --no-access-log

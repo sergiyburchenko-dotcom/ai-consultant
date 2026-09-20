@@ -1,138 +1,53 @@
 #!/bin/bash
-# scripts/backup.sh
-# Backup всіх критичних даних
+# Automated backup script for AI Consultant
+# Backs up: PostgreSQL, ChromaDB, VRM files, configs
+# Run via cron: 0 2 * * * /opt/ai-consultant/scripts/backup.sh >> /opt/ai-consultant/backups/backup.log 2>&1
 
-set -e
+set -euo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
+BACKUP_DIR="/opt/ai-consultant/backups"
+DATE=$(date +%Y%m%d_%H%M%S)
+RETENTION_DAYS=30
 
-BACKUP_BASE="/backups/ai-consultant"
-BACKUP_DIR="$BACKUP_BASE/$(date +%Y%m%d_%H%M%S)"
-mkdir -p "$BACKUP_DIR"
+mkdir -p "${BACKUP_DIR}/postgres"
+mkdir -p "${BACKUP_DIR}/chromadb"
+mkdir -p "${BACKUP_DIR}/vrm"
+mkdir -p "${BACKUP_DIR}/config"
 
-echo "======================================"
-echo "  AI Avatar Consultant - Backup"
-echo "======================================"
+echo "=== Backup started: $(date) ==="
+
+# 1. PostgreSQL backup
+echo "[1/4] PostgreSQL..."
+docker exec ai-consultant-postgres pg_dump -U consultant consultant | \
+    gzip > "${BACKUP_DIR}/postgres/consultant_${DATE}.sql.gz"
+echo "  PostgreSQL: $(ls -lh ${BACKUP_DIR}/postgres/consultant_${DATE}.sql.gz | awk '{print $5}')"
+
+# 2. ChromaDB backup
+echo "[2/4] ChromaDB..."
+docker cp ai-consultant-chromadb:/chroma/chroma/chroma.sqlite3 \
+    "${BACKUP_DIR}/chromadb/chroma_${DATE}.sqlite3" 2>/dev/null || echo "  ChromaDB: copy failed (non-critical)"
+
+# 3. VRM files backup (P8-S2: rm+recreate — docker cp nests unpredictably
+# when DST exists, which left empty vrm/vrm/ dirs in cron runs)
+echo "[3/4] VRM files..."
+rm -rf "${BACKUP_DIR}/vrm"
+mkdir -p "${BACKUP_DIR}/vrm"
+docker cp ai-consultant-avatar:/app/assets/vrm "${BACKUP_DIR}/vrm/" 2>/dev/null || echo "  VRM: copy failed"
+
+# 4. Config backup
+echo "[4/4] Config files..."
+cp /opt/ai-consultant/docker-compose.yml "${BACKUP_DIR}/config/docker-compose_${DATE}.yml"
+cp /opt/ai-consultant/.env "${BACKUP_DIR}/config/env_${DATE}" 2>/dev/null || true
+cp /opt/ai-consultant/nginx/nginx.conf "${BACKUP_DIR}/config/nginx_${DATE}.conf"
+cp /opt/ai-consultant/monitoring/prometheus.yml "${BACKUP_DIR}/config/prometheus_${DATE}.yml"
+chmod 600 "${BACKUP_DIR}"/config/env_* 2>/dev/null || true  # P8-S2: secrets in backups
+
+# 5. Cleanup old backups (P8-S2: exclude rolling VRM copy — container file
+# mtimes are months old, age-based find would delete the fresh copy)
+echo "Cleaning up backups older than ${RETENTION_DAYS} days..."
+find "${BACKUP_DIR}" -type f -mtime +${RETENTION_DAYS} -not -path "${BACKUP_DIR}/vrm/*" -delete 2>/dev/null || true
+
+# 6. Summary
 echo ""
-echo "Backup directory: $BACKUP_DIR"
-echo ""
-
-# ============================================
-# 1. Ollama Models
-# ============================================
-echo "→ Backing up Ollama models..."
-docker run --rm \
-    -v ollama-data:/source:ro \
-    -v "$BACKUP_DIR":/backup \
-    alpine tar czf /backup/ollama-data.tar.gz -C /source . 2>/dev/null || \
-    echo "  ⚠ Skipped (volume not found)"
-
-# ============================================
-# 2. ChromaDB
-# ============================================
-echo "→ Backing up ChromaDB..."
-docker run --rm \
-    -v chromadb-data:/source:ro \
-    -v "$BACKUP_DIR":/backup \
-    alpine tar czf /backup/chromadb-data.tar.gz -C /source . 2>/dev/null || \
-    echo "  ⚠ Skipped (volume not found)"
-
-# ============================================
-# 3. PostgreSQL
-# ============================================
-echo "→ Backing up PostgreSQL..."
-docker compose exec -T postgres pg_dump -U consultant -d consultant 2>/dev/null > \
-    "$BACKUP_DIR/postgres-dump.sql" || echo "  ⚠ Skipped (postgres not running)"
-
-# Compress SQL dump
-if [ -f "$BACKUP_DIR/postgres-dump.sql" ]; then
-    gzip "$BACKUP_DIR/postgres-dump.sql"
-fi
-
-# ============================================
-# 4. Redis
-# ============================================
-echo "→ Backing up Redis..."
-docker compose exec -T redis redis-cli BGSAVE 2>/dev/null || true
-sleep 2
-docker run --rm \
-    -v redis-data:/source:ro \
-    -v "$BACKUP_DIR":/backup \
-    alpine cp /source/dump.rdb /backup/redis-dump.rdb 2>/dev/null || \
-    echo "  ⚠ Skipped (redis dump not found)"
-
-# ============================================
-# 5. Knowledge Base Markdown files
-# ============================================
-echo "→ Backing up Knowledge Base data..."
-if [ -d "$PROJECT_DIR/knowledge/data" ]; then
-    tar czf "$BACKUP_DIR/knowledge-data.tar.gz" -C "$PROJECT_DIR/knowledge" data/ 2>/dev/null
-else
-    echo "  ⚠ Skipped (knowledge/data not found)"
-fi
-
-# ============================================
-# 6. Avatar Models
-# ============================================
-echo "→ Backing up Avatar models..."
-docker run --rm \
-    -v avatar-models:/source:ro \
-    -v "$BACKUP_DIR":/backup \
-    alpine tar czf /backup/avatar-models.tar.gz -C /source . 2>/dev/null || \
-    echo "  ⚠ Skipped (volume not found)"
-
-# ============================================
-# 7. Configuration files
-# ============================================
-echo "→ Backing up configuration..."
-cp "$PROJECT_DIR/.env" "$BACKUP_DIR/env-backup" 2>/dev/null || true
-cp "$PROJECT_DIR/docker-compose.yml" "$BACKUP_DIR/" 2>/dev/null || true
-cp -r "$PROJECT_DIR/nginx/" "$BACKUP_DIR/nginx-config/" 2>/dev/null || true
-cp -r "$PROJECT_DIR/monitoring/" "$BACKUP_DIR/monitoring-config/" 2>/dev/null || true
-
-# ============================================
-# 8. Create backup metadata
-# ============================================
-cat > "$BACKUP_DIR/backup-info.txt" <<EOF
-AI Avatar Consultant - Backup
-==============================
-
-Date: $(date)
-Hostname: $(hostname)
-Docker Compose Project: $(docker compose ls --format json 2>/dev/null | grep -o '"Name":"[^"]*"' | head -1 || echo "N/A")
-
-Contents:
-- ollama-data.tar.gz: Ollama LLM models
-- chromadb-data.tar.gz: Vector database
-- postgres-dump.sql.gz: PostgreSQL database
-- redis-dump.rdb: Redis cache
-- knowledge-data.tar.gz: Knowledge base markdown files
-- avatar-models.tar.gz: LivePortrait models
-- Configuration files: .env, docker-compose.yml, nginx, monitoring
-
-Restore:
-- Use 'make restore' to restore from latest backup
-- Or manually extract specific archives
-EOF
-
-# ============================================
-# 9. Cleanup old backups (keep last 10)
-# ============================================
-echo ""
-echo "→ Cleaning up old backups (keeping last 10)..."
-cd "$BACKUP_BASE"
-ls -dt */ 2>/dev/null | tail -n +11 | xargs -r rm -rf
-echo ""
-
-# ============================================
-# 10. Show backup size
-# ============================================
-BACKUP_SIZE=$(du -sh "$BACKUP_DIR" | cut -f1)
-echo "======================================"
-echo "  ✓ Backup Complete!"
-echo "======================================"
-echo ""
-echo "Location: $BACKUP_DIR"
-echo "Size:     $BACKUP_SIZE"
-echo ""
+echo "=== Backup completed: $(date) ==="
+echo "Total backup size: $(du -sh ${BACKUP_DIR} | awk '{print $1}')"

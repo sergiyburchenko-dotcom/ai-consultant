@@ -1,12 +1,12 @@
 """Custom middleware."""
+
 import time
 import uuid
-from typing import Awaitable, Callable
+from collections.abc import Awaitable, Callable
 
 from fastapi import Request, Response
 from starlette.middleware.base import BaseHTTPMiddleware
 
-from core.config import settings
 from core.logging import get_logger
 
 logger = get_logger(__name__)
@@ -20,6 +20,10 @@ class RequestLoggingMiddleware(BaseHTTPMiddleware):
         request: Request,
         call_next: Callable[[Request], Awaitable[Response]],
     ) -> Response:
+        # Skip WebSocket upgrades (BaseHTTPMiddleware breaks WS protocol)
+        if request.scope.get("type") == "websocket":
+            return await call_next(request)
+
         # Generate request ID
         request_id = str(uuid.uuid4())
         request.state.request_id = request_id

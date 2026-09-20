@@ -1,20 +1,19 @@
 """
 STT Service - Speech-to-Text using Faster-Whisper
 """
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from typing import AsyncIterator
 
 from fastapi import FastAPI, Request
-from fastapi.exceptions import RequestValidationError
+from fastapi.exceptions import HTTPException as FastAPIHTTPException, RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.responses import JSONResponse
-from fastapi.exceptions import HTTPException as FastAPIHTTPException
+from fastapi.responses import JSONResponse, PlainTextResponse
 
 from api.endpoints import transcribe
 from core.config import settings
 from core.exceptions import AppException
-from core.logging import setup_logging, get_logger
+from core.logging import get_logger, setup_logging
 from services import transcriber
 
 # Setup logging
@@ -137,3 +136,21 @@ async def root():
 @app.get("/health")
 async def health():
     return {"status": "healthy" if transcriber.is_loaded() else "degraded", "version": settings.VERSION}
+
+
+@app.get("/metrics")
+async def metrics():
+    """Prometheus metrics endpoint."""
+    loaded = transcriber.is_loaded()
+    lines = [
+        "# HELP stt_up Whether the STT service is up.",
+        "# TYPE stt_up gauge",
+        f"stt_up {1 if loaded else 0}",
+        "# HELP stt_model_loaded Whether the whisper model is loaded.",
+        "# TYPE stt_model_loaded gauge",
+        f"stt_model_loaded {1 if loaded else 0}",
+        "# HELP stt_version_info STT service version.",
+        "# TYPE stt_version_info gauge",
+        f'stt_version_info{{version="{settings.VERSION}"}} 1',
+    ]
+    return PlainTextResponse("\n".join(lines) + "\n")

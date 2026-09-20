@@ -1,5 +1,5 @@
 """Test text chunker."""
-from shared.kb_ingest import TextChunker, MarkdownLoader
+from shared.kb_ingest import MarkdownLoader, TextChunker
 
 
 def test_chunker_short_text():

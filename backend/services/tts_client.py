@@ -1,5 +1,6 @@
 """TTS Service client (Silero)."""
-from typing import Any, Dict, Optional
+
+from typing import Any
 
 from core.config import settings
 from core.exceptions import AgentError
@@ -21,9 +22,9 @@ class TTSClient(BaseHTTPClient):
     async def synthesize(
         self,
         text: str,
-        speaker: Optional[str] = None,
-        speed: Optional[float] = None,
-        sample_rate: Optional[int] = None,
+        speaker: str | None = None,
+        speed: float | None = None,
+        sample_rate: int | None = None,
         audio_format: str = "wav",
     ) -> bytes:
         """Synthesize text to speech. Returns audio bytes."""
@@ -42,14 +43,14 @@ class TTSClient(BaseHTTPClient):
             return response.content
         except Exception as e:
             logger.error("tts_synthesize_failed", error=str(e))
-            raise AgentError(f"TTS synthesis failed: {str(e)}")
+            raise AgentError(f"TTS synthesis failed: {e!s}") from e
 
     async def synthesize_to_url(
         self,
         text: str,
-        speaker: Optional[str] = None,
-        speed: Optional[float] = None,
-    ) -> Dict[str, Any]:
+        speaker: str | None = None,
+        speed: float | None = None,
+    ) -> dict[str, Any]:
         """Synthesize and get URL to audio file."""
         try:
             response = await self.post(
@@ -64,7 +65,7 @@ class TTSClient(BaseHTTPClient):
             return response.json()
         except Exception as e:
             logger.error("tts_synthesize_url_failed", error=str(e))
-            raise AgentError(f"TTS URL synthesis failed: {str(e)}")
+            raise AgentError(f"TTS URL synthesis failed: {e!s}") from e
 
     async def list_speakers(self) -> list:
         """List available TTS speakers."""

@@ -45,13 +45,15 @@ export interface ChatRequest {
 }
 
 export interface ChatChunk {
-  type: "content" | "metadata" | "done" | "error" | "audio" | "avatar";
+  type: "content" | "metadata" | "done" | "end" | "error" | "audio" | "avatar" | "video" | "start" | "session" | "sources";
   delta?: string;
   content?: string;
   metadata?: Record<string, unknown>;
   agent?: string;
   audio_url?: string;
   avatar_video_url?: string;
+  video_url?: string;
+  sources?: Array<{ title: string; url: string }>;
   error?: string;
   done?: boolean;
 }

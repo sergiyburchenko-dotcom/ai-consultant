@@ -32,7 +32,6 @@ async def readiness(request: Request):
     return {
         "status": "ready" if liveportrait.is_loaded() else "loading",
         "model_loaded": liveportrait.is_loaded(),
-        "model_type": liveportrait.model_type,
         "device": liveportrait.device,
     }
 

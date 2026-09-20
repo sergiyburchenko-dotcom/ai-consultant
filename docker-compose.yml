@@ -4,8 +4,6 @@
 # Multi-agent system з LivePortrait, A2A protocol, та Kubernetes-style architecture
 # Self-hosted на Ubuntu з NVIDIA GPU
 
-version: '3.8'
-
 # ============================================
 # Networks
 # ============================================
@@ -41,6 +39,10 @@ volumes:
     name: prometheus-data
   grafana-data:
     name: grafana-data
+  vrm-generator-cache:
+    name: vrm-generator-cache
+  vrm-generator-output:
+    name: vrm-generator-output
 
 # ============================================
 # Services
@@ -58,18 +60,29 @@ services:
     volumes:
       - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
       - ./nginx/ssl:/etc/nginx/ssl:ro
+      - ./nginx/certbot:/var/www/certbot:rw  # P8-S3: LE webroot
       - static-files:/var/www/static:ro
     depends_on:
       - frontend
       - backend
+      - avatar-service
+      - stt-service
+      - tts-service
+      - llm-service
     networks:
       - agent-network
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "wget", "--spider", "-q", "http://localhost/health"]
+      test: ["CMD", "curl", "-f", "http://localhost:80/health"]
       interval: 30s
       timeout: 10s
       retries: 3
+      start_period: 30s
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+          cpus: "1"
 
   # ========================================
   # Frontend (Next.js)
@@ -78,25 +91,41 @@ services:
     build:
       context: ./frontend
       dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_INTERNAL_TOKEN: ${INTERNAL_SERVICE_TOKEN:?set INTERNAL_SERVICE_TOKEN in .env}
+        NEXT_PUBLIC_DEFAULT_AVATAR: "vrm:brunette"
+        NEXT_PUBLIC_MEDIASOUP_URL: "/mediasoup/ws"
+        AVATAR_SERVICE_URL: "http://avatar-service:8001"
+        BACKEND_URL: "http://backend:8000"
+        STT_SERVICE_URL: "http://stt-service:8002"
+        TTS_SERVICE_URL: "http://tts-service:8003"
+        MEDIASOUP_SERVICE_URL: "http://mediasoup-service:4000"
     container_name: ai-consultant-frontend
     environment:
       - NEXT_PUBLIC_API_URL=${API_URL:-http://localhost/api}
-      - NEXT_PUBLIC_WS_URL=${WS_URL:-ws://localhost/ws}
       - NEXT_PUBLIC_AVATAR_URL=${AVATAR_URL:-http://localhost/avatar}
+      - NEXT_PUBLIC_INTERNAL_TOKEN=${INTERNAL_SERVICE_TOKEN:?set INTERNAL_SERVICE_TOKEN in .env}
+      - AVATAR_SERVICE_URL=http://avatar-service:8001
+      - BACKEND_URL=http://backend:8000
+      - STT_SERVICE_URL=http://stt-service:8002
+      - TTS_SERVICE_URL=http://tts-service:8003
+      - MEDIASOUP_SERVICE_URL=http://mediasoup-service:4000
     depends_on:
       - backend
     networks:
       - agent-network
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "wget", "--spider", "-q", "http://localhost:3000"]
+      test: ["CMD", "wget", "-q", "-O-", "http://127.0.0.1:3000/"]
       interval: 30s
       timeout: 10s
       retries: 3
+      start_period: 30s
     deploy:
       resources:
         limits:
           memory: 1G
+          cpus: "1"
 
   # ========================================
   # Backend API (FastAPI)
@@ -106,6 +135,7 @@ services:
       context: ./backend
       dockerfile: Dockerfile
     container_name: ai-consultant-backend
+    env_file: .env
     environment:
       - DEBUG=${DEBUG:-false}
       - LLM_SERVICE_URL=http://llm-service:8004
@@ -115,7 +145,13 @@ services:
       - VECTOR_DB_URL=http://chromadb:8000
       - REDIS_URL=redis://redis:6379/0
       - POSTGRES_URL=postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      - POSTGRES_HOST=postgres
+      - POSTGRES_PORT=5432
+      - POSTGRES_DB=${POSTGRES_DB}
+      - POSTGRES_USER=${POSTGRES_USER}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
       - JWT_SECRET=${JWT_SECRET}
+      - REDIS_PASSWORD=${REDIS_PASSWORD}
     depends_on:
       redis:
         condition: service_healthy
@@ -131,10 +167,12 @@ services:
       interval: 30s
       timeout: 10s
       retries: 3
+      start_period: 30s
     deploy:
       resources:
         limits:
           memory: 4G
+          cpus: "2"
         reservations:
           memory: 2G
 
@@ -146,8 +184,7 @@ services:
       context: ./agents-service
       dockerfile: Dockerfile.orchestrator
     container_name: ai-consultant-orchestrator
-    ports:
-      - "8000:8000"
+    env_file: .env
     environment:
       - AGENT_NAME=orchestrator
       - AGENT_PORT=8000
@@ -166,6 +203,7 @@ services:
       - TTS_SERVICE_URL=http://tts-service:8003
       - STT_SERVICE_URL=http://stt-service:8002
       - INTERNAL_SERVICE_TOKEN=${INTERNAL_SERVICE_TOKEN}
+      - CORS_ORIGINS=["http://localhost:3000","http://localhost","http://31.128.183.2"]
       - LOG_LEVEL=${LOG_LEVEL:-INFO}
     depends_on:
       llm-service:
@@ -182,6 +220,8 @@ services:
         condition: service_healthy
       documents-agent:
         condition: service_healthy
+    volumes:
+      - ./data/kb:/app/data/kb:ro
     networks:
       - agent-network
     restart: unless-stopped
@@ -190,10 +230,12 @@ services:
       interval: 30s
       timeout: 10s
       retries: 3
+      start_period: 60s
     deploy:
       resources:
         limits:
           memory: 2G
+          cpus: "2"
 
   # ========================================
   # A2A Specialist Agents
@@ -214,6 +256,7 @@ services:
       - AGENT_PORT=8101
       - LLM_BASE_URL=http://llm-service:8004
       - EMBEDDING_BASE_URL=http://llm-service:8004
+      - EMBEDDING_MODEL=nomic-embed-text
       - CHROMA_HOST=chromadb
       - CHROMA_PORT=8000
       - LOG_LEVEL=${LOG_LEVEL:-INFO}
@@ -234,6 +277,7 @@ services:
       resources:
         limits:
           memory: 1G
+          cpus: "1"
 
   admission-agent:
     build:
@@ -250,6 +294,7 @@ services:
       - AGENT_PORT=8102
       - LLM_BASE_URL=http://llm-service:8004
       - EMBEDDING_BASE_URL=http://llm-service:8004
+      - EMBEDDING_MODEL=nomic-embed-text
       - CHROMA_HOST=chromadb
       - CHROMA_PORT=8000
       - LOG_LEVEL=${LOG_LEVEL:-INFO}
@@ -270,6 +315,7 @@ services:
       resources:
         limits:
           memory: 1G
+          cpus: "1"
 
   faculty-agent:
     build:
@@ -286,6 +332,7 @@ services:
       - AGENT_PORT=8103
       - LLM_BASE_URL=http://llm-service:8004
       - EMBEDDING_BASE_URL=http://llm-service:8004
+      - EMBEDDING_MODEL=nomic-embed-text
       - CHROMA_HOST=chromadb
       - CHROMA_PORT=8000
       - LOG_LEVEL=${LOG_LEVEL:-INFO}
@@ -306,6 +353,7 @@ services:
       resources:
         limits:
           memory: 1G
+          cpus: "1"
 
   career-agent:
     build:
@@ -322,6 +370,7 @@ services:
       - AGENT_PORT=8104
       - LLM_BASE_URL=http://llm-service:8004
       - EMBEDDING_BASE_URL=http://llm-service:8004
+      - EMBEDDING_MODEL=nomic-embed-text
       - CHROMA_HOST=chromadb
       - CHROMA_PORT=8000
       - LOG_LEVEL=${LOG_LEVEL:-INFO}
@@ -342,6 +391,7 @@ services:
       resources:
         limits:
           memory: 1G
+          cpus: "1"
 
   documents-agent:
     build:
@@ -358,6 +408,7 @@ services:
       - AGENT_PORT=8105
       - LLM_BASE_URL=http://llm-service:8004
       - EMBEDDING_BASE_URL=http://llm-service:8004
+      - EMBEDDING_MODEL=nomic-embed-text
       - CHROMA_HOST=chromadb
       - CHROMA_PORT=8000
       - LOG_LEVEL=${LOG_LEVEL:-INFO}
@@ -378,6 +429,7 @@ services:
       resources:
         limits:
           memory: 1G
+          cpus: "1"
 
   # ========================================
   # LLM Service (Ollama)
@@ -388,6 +440,7 @@ services:
       dockerfile: Dockerfile
     container_name: ai-consultant-llm
     runtime: nvidia
+    env_file: .env
     environment:
       - NVIDIA_VISIBLE_DEVICES=all
       - CUDA_VISIBLE_DEVICES=0
@@ -400,16 +453,14 @@ services:
       - LLM_TEMPERATURE=${LLM_TEMPERATURE:-0.7}
       - LLM_MAX_TOKENS=${LLM_MAX_TOKENS:-2048}
       - LLM_GPU_LAYERS=${LLM_GPU_LAYERS:-33}
+      - CORS_ORIGINS=["http://localhost:3000","http://localhost","http://31.128.183.2"]
     volumes:
-      - ollama-data:/root/.ollama
+      - ollama-data:/home/appuser/.ollama
       - ./llm-service/start.sh:/app/start.sh:ro
     command: ["bash", "/app/start.sh"]
     expose:
       - "11434"
       - "8004"
-    ports:
-      - "11434:11434"
-      - "8004:8004"
     networks:
       - agent-network
     healthcheck:
@@ -421,6 +472,9 @@ services:
     restart: unless-stopped
     deploy:
       resources:
+        limits:
+          memory: 120G
+          cpus: "6"
         reservations:
           devices:
             - driver: nvidia
@@ -435,35 +489,29 @@ services:
       context: ./stt-service
       dockerfile: Dockerfile
     container_name: ai-consultant-stt
-    runtime: nvidia
+    env_file: .env
     environment:
-      - NVIDIA_VISIBLE_DEVICES=all
       - WHISPER_MODEL=${WHISPER_MODEL:-large-v3}
-      - DEVICE=cuda
-      - COMPUTE_TYPE=float16
+      - WHISPER_DEVICE=cpu
+      - WHISPER_COMPUTE_TYPE=int8
       - LANGUAGE=uk
+      - CORS_ORIGINS=["http://localhost:3000","http://localhost","http://31.128.183.2"]
     volumes:
       - whisper-data:/app/models
-    ports:
-      - "8002:8002"
     networks:
       - agent-network
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8002/health"]
       interval: 30s
       timeout: 10s
+      start_period: 120s
       retries: 3
-      start_period: 60s
     restart: unless-stopped
     deploy:
       resources:
-        reservations:
-          devices:
-            - driver: nvidia
-              count: 1
-              capabilities: [gpu]
         limits:
-          memory: 6G
+          memory: 4G
+          cpus: "6"  # P5-S2: large-v3 CPU needs threads
 
   # ========================================
   # TTS Service (Silero)
@@ -473,13 +521,13 @@ services:
       context: ./tts-service
       dockerfile: Dockerfile
     container_name: ai-consultant-tts
+    env_file: .env
     environment:
       - LANGUAGE=uk
       - DEFAULT_SPEAKER=${DEFAULT_SPEAKER:-mykyta}
       - DEVICE=cpu
       - SAMPLE_RATE=48000
-    ports:
-      - "8003:8003"
+      - CORS_ORIGINS=["http://localhost:3000","http://localhost","http://31.128.183.2"]
     networks:
       - agent-network
     healthcheck:
@@ -493,6 +541,7 @@ services:
       resources:
         limits:
           memory: 2G
+          cpus: "1"
 
   # ========================================
   # Avatar Service (LivePortrait)
@@ -503,20 +552,23 @@ services:
       dockerfile: Dockerfile
     container_name: ai-consultant-avatar
     runtime: nvidia
+    env_file: .env
     environment:
       - NVIDIA_VISIBLE_DEVICES=all
       - MODELS_DIR=/app/models
       - AVATAR_IMAGE_PATH=/app/assets/avatar.jpg
       - DEVICE=cuda
+      - CORS_ORIGINS=["http://localhost:3000","http://localhost","http://31.128.183.2"]
+      - MEDIASOUP_URL=http://mediasoup-service:4000
     volumes:
       - avatar-models:/app/models
-      - ./avatar-service/assets:/app/assets:ro
-    ports:
-      - "8001:8001"
+      - ./avatar-service/assets:/app/assets
+    depends_on:
+      - mediasoup-service
     networks:
       - agent-network
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8001/health"]
+      test: ["CMD", "curl", "-f", "http://localhost:8001/api/v1/health/"]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -531,16 +583,95 @@ services:
               capabilities: [gpu]
         limits:
           memory: 6G
+          cpus: "1"
+
+  # ========================================
+  # mediasoup SFU (WebRTC Video Streaming)
+  # ========================================
+  mediasoup-service:
+    build:
+      context: ./mediasoup-service
+      dockerfile: Dockerfile
+    container_name: ai-consultant-mediasoup
+    environment:
+      - PORT=4000
+      - RTC_MIN_PORT=10000
+      - RTC_MAX_PORT=10100
+      - MEDIASOUP_LISTEN_IP=0.0.0.0
+      - MEDIASOUP_ANNOUNCED_IP=31.128.183.2
+      - MEDIASOUP_PLAIN_ANNOUNCED_IP=172.20.0.29
+      - STUN_URL=stun:31.128.183.2:3478
+      - TURN_URL=turn:31.128.183.2:3478
+      - TURN_USERNAME=consultant
+      - TURN_CREDENTIAL=consultant123
+    ports:
+      - "10000-10100:10000-10100/udp"
+    networks:
+      - agent-network
+    healthcheck:
+      test: ["CMD", "node", "healthcheck.js"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 4G
+          cpus: "2"
+
+  # ========================================
+  # VRM Generator (TripoSR + Blender)
+  # ========================================
+  vrm-generator:
+    build:
+      context: ./vrm-generator
+      dockerfile: Dockerfile
+    container_name: ai-consultant-vrm-generator
+    runtime: nvidia
+    env_file: .env
+    environment:
+      - NVIDIA_VISIBLE_DEVICES=all
+      - TRIPOSR_DIR=/workspace/TripoSR
+      - BLENDER_PATH=/opt/blender/blender
+      - OUTPUT_DIR=/workspace/output
+      - CACHE_DIR=/workspace/cache
+      - AVATAR_SERVICE_URL=http://avatar-service:8001
+      - INTERNAL_SERVICE_TOKEN=${INTERNAL_SERVICE_TOKEN}
+      - HF_HOME=/workspace/cache/huggingface
+    volumes:
+      - vrm-generator-cache:/workspace/cache
+      - vrm-generator-output:/workspace/output
+    networks:
+      - agent-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8010/health"]
+      interval: 60s
+      timeout: 15s
+      retries: 3
+      start_period: 120s
+    restart: unless-stopped
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+        limits:
+          memory: 8G
+          cpus: "1"
 
   # ========================================
   # Vector Database (ChromaDB)
   # ========================================
   chromadb:
-    image: chromadb/chroma:latest
+    image: chromadb/chroma:0.4.24
     container_name: ai-consultant-chromadb
     environment:
       - ANONYMIZED_TELEMETRY=False
-      - ALLOW_RESET=True
+      - ALLOW_RESET=False
     volumes:
       - chromadb-data:/chroma/chroma-data
     expose:
@@ -549,14 +680,16 @@ services:
       - agent-network
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8000/api/v1/heartbeat"]
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/localhost/8000' || exit 1"]
       interval: 30s
       timeout: 10s
       retries: 3
+      start_period: 30s
     deploy:
       resources:
         limits:
           memory: 4G
+          cpus: "1"
 
   # ========================================
   # PostgreSQL
@@ -586,6 +719,7 @@ services:
       resources:
         limits:
           memory: 2G
+          cpus: "2"
 
   # ========================================
   # Redis
@@ -602,7 +736,7 @@ services:
       - agent-network
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD:-changeme}", "ping"]
       interval: 10s
       timeout: 5s
       retries: 3
@@ -610,6 +744,7 @@ services:
       resources:
         limits:
           memory: 2G
+          cpus: "1"
 
   # ========================================
   # Monitoring - Prometheus
@@ -619,9 +754,8 @@ services:
     container_name: ai-consultant-prometheus
     volumes:
       - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
       - prometheus-data:/prometheus
-    ports:
-      - "9090:9090"
     networks:
       - agent-network
     restart: unless-stopped
@@ -629,6 +763,24 @@ services:
       resources:
         limits:
           memory: 512M
+          cpus: "1"
+
+  # ========================================
+  # Monitoring - Alertmanager
+  # ========================================
+  alertmanager:
+    image: prom/alertmanager:latest
+    container_name: ai-consultant-alertmanager
+    volumes:
+      - ./monitoring/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+    networks:
+      - agent-network
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+          cpus: "0.5"
 
   # ========================================
   # Monitoring - Grafana
@@ -639,11 +791,13 @@ services:
     environment:
       - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_PASSWORD:-admin}
       - GF_USERS_ALLOW_SIGN_UP=false
+      - POSTGRES_DB=${POSTGRES_DB}
+      - POSTGRES_USER=${POSTGRES_USER}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
     volumes:
       - grafana-data:/var/lib/grafana
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
       - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
-    ports:
-      - "3001:3000"
     networks:
       - agent-network
     restart: unless-stopped
@@ -653,75 +807,152 @@ services:
       resources:
         limits:
           memory: 512M
+          cpus: "1"
 
   # ========================================
-  # Orchestrator (A2A multi-agent)
+  # Monitoring - Node Exporter (CPU/RAM/Disk)
   # ========================================
-  orchestrator:
-    build:
-      context: ./agents-service
-      dockerfile: Dockerfile.orchestrator
-    container_name: ai-consultant-orchestrator
+  node-exporter:
+    image: prom/node-exporter:latest
+    container_name: ai-consultant-node-exporter
+    command:
+      - '--path.procfs=/host/proc'
+      - '--path.sysfs=/host/sys'
+      - '--path.rootfs=/rootfs'
+      - '--collector.filesystem.mount-points-exclude=^/(sys|proc|dev|host|etc)($$|/)'
+    volumes:
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /:/rootfs:ro
+    networks:
+      - agent-network
+    restart: unless-stopped
+    pid: host
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+          cpus: "0.5"
+
+  # ========================================
+  # Monitoring - NVIDIA GPU Exporter
+  # ========================================
+  nvidia-gpu-exporter:
+    image: nvidia/dcgm-exporter:latest
+    container_name: ai-consultant-nvidia-gpu-exporter
+    networks:
+      - agent-network
+    restart: unless-stopped
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+        limits:
+          memory: 256M
+          cpus: "0.5"
+
+  # ========================================
+  # Monitoring - cAdvisor (Container metrics)
+  # ========================================
+  cadvisor:
+    image: gcr.io/cadvisor/cadvisor:latest
+    container_name: ai-consultant-cadvisor
+    privileged: true
+    devices:
+      - /dev/kmsg:/dev/kmsg
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
+      - /dev/disk/:/dev/disk:ro
+    networks:
+      - agent-network
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+          cpus: "1"
+
+  # ========================================
+  # Monitoring - Redis Exporter
+  # ========================================
+  redis-exporter:
+    image: oliver006/redis_exporter:latest
+    container_name: ai-consultant-redis-exporter
     environment:
-      - LLM_BASE_URL=http://llm-service:8004
-      - CHROMA_HOST=chromadb
-      - BACKEND_URL=http://backend:8000
-      - INTERNAL_SERVICE_TOKEN=${INTERNAL_SERVICE_TOKEN}
-      - LOG_LEVEL=${LOG_LEVEL:-INFO}
-    ports:
-      - "8000:8000"
+      - REDIS_ADDR=redis://redis:6379
+      - REDIS_PASSWORD=${REDIS_PASSWORD:-changeme}
+    networks:
+      - agent-network
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 64M
+          cpus: "0.5"
+
+  # ========================================
+  # Monitoring - PostgreSQL Exporter
+  # ========================================
+  postgres-exporter:
+    image: prometheuscommunity/postgres-exporter:latest
+    container_name: ai-consultant-postgres-exporter
+    environment:
+      - DATA_SOURCE_NAME=postgresql://${POSTGRES_USER:-consultant}:${POSTGRES_PASSWORD:-consultant}@postgres:5432/${POSTGRES_DB:-consultant}?sslmode=disable
     networks:
       - agent-network
     restart: unless-stopped
     depends_on:
-      - llm-service
-      - chromadb
-      - faq-agent
-      - admission-agent
-      - faculty-agent
-      - career-agent
-      - documents-agent
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 30s
+      - postgres
     deploy:
       resources:
         limits:
-          memory: 1G
+          memory: 64M
+          cpus: "0.5"
 
   # ========================================
-  # Frontend (Next.js)
+  # TURN Server (coturn) for WebRTC relay
   # ========================================
-  frontend:
-    build:
-      context: ./frontend
-      dockerfile: Dockerfile
-    container_name: ai-consultant-frontend
-    environment:
-      - NODE_ENV=production
-      - NEXT_PUBLIC_BACKEND_URL=http://backend:8000
-      - NEXT_PUBLIC_WS_URL=ws://backend:8000
-      - NEXT_PUBLIC_AVATAR_SERVICE_URL=http://avatar-service:8001
-      - NEXT_PUBLIC_STT_SERVICE_URL=http://stt-service:8002
-      - NEXT_PUBLIC_TTS_SERVICE_URL=http://tts-service:8003
-      - NEXT_PUBLIC_LLM_SERVICE_URL=http://llm-service:8004
+  coturn:
+    image: coturn/coturn:latest
+    container_name: ai-consultant-coturn
+    volumes:
+      - ./monitoring/coturn/turnserver.conf:/etc/coturn/turnserver.conf:ro
     ports:
-      - "3000:3000"
+      - "3478:3478/tcp"
+      - "3478:3478/udp"
+      - "5349:5349/tcp"
+      - "5349:5349/udp"
+      - "49152-49200:49152-49200/udp"
+    networks:
+      - agent-network
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+          cpus: "0.5"
+
+  # ========================================
+  # Monitoring - Nginx Exporter
+  # ========================================
+  nginx-exporter:
+    image: nginx/nginx-prometheus-exporter:latest
+    container_name: ai-consultant-nginx-exporter
+    command:
+      - '--nginx.scrape-uri=http://nginx:80/stub_status'
     networks:
       - agent-network
     restart: unless-stopped
     depends_on:
-      - backend
-    healthcheck:
-      test: ["CMD", "wget", "--spider", "-q", "http://localhost:3000"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 30s
+      - nginx
     deploy:
       resources:
         limits:
-          memory: 1G
+          memory: 64M
+          cpus: "0.5"

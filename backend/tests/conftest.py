@@ -1,6 +1,7 @@
 """Pytest configuration."""
+
 import asyncio
-from typing import AsyncGenerator
+from collections.abc import AsyncGenerator
 
 import pytest
 import pytest_asyncio
@@ -10,7 +11,6 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from core.config import settings
 from db.database import Base, get_db
 from main import app
-
 
 # Test database URL
 TEST_DATABASE_URL = settings.database_url + "_test"

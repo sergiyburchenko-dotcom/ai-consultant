@@ -15,6 +15,12 @@ export function Providers({ children }: { children: React.ReactNode }) {
       }),
   );
 
+  const [hydrated, setHydrated] = useState(false);
+
+  useEffect(() => {
+    setHydrated(true);
+  }, []);
+
   const theme = useSettingsStore((s) => s.theme);
 
   // Apply theme
@@ -38,6 +44,10 @@ export function Providers({ children }: { children: React.ReactNode }) {
       apply(theme);
     }
   }, [theme]);
+
+  if (!hydrated) {
+    return null;
+  }
 
   return (
     <QueryClientProvider client={client}>

@@ -1,0 +1,17 @@
+{
+  "jsonrpc": "2.0",
+  "id": "test-audit-1",
+  "method": "tasks/send",
+  "params": {
+    "message": {
+      "role": "user",
+      "parts": [
+        {
+          "type": "text",
+          "text": "Які документи потрібні для вступу?"
+        }
+      ],
+      "messageId": "test-audit-1"
+    }
+  }
+}

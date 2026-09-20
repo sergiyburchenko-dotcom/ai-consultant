@@ -1,7 +1,7 @@
 """Services module."""
-from services.tts_engine import SileroTTS, tts_engine
 from services.audio_handler import AudioHandler
 from services.cache import AudioCache, audio_cache
+from services.tts_engine import SileroTTS, tts_engine
 
 __all__ = [
     "SileroTTS",

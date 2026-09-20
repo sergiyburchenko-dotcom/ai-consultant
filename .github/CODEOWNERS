@@ -1,0 +1,41 @@
+# CODEOWNERS - automatic reviewer assignment
+# https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners
+# Order matters: later rules override earlier ones
+
+# Default owners for everything
+* @sergiyburchenko-dotcom
+
+# CI/CD and GitHub configuration
+/.github/ @sergiyburchenko-dotcom
+/docker-compose*.yml @sergiyburchenko-dotcom
+/Makefile @sergiyburchenko-dotcom
+/scripts/ @sergiyburchenko-dotcom
+
+# Backend (FastAPI)
+/backend/ @sergiyburchenko-dotcom
+
+# LLM service (Ollama wrapper)
+/llm-service/ @sergiyburchenko-dotcom
+
+# Speech services
+/stt-service/ @sergiyburchenko-dotcom
+/tts-service/ @sergiyburchenko-dotcom
+
+# Avatar service (LivePortrait)
+/avatar-service/ @sergiyburchenko-dotcom
+
+# Multi-agent system (A2A protocol)
+/agents-service/ @sergiyburchenko-dotcom
+
+# Frontend (Next.js)
+/frontend/ @sergiyburchenko-dotcom
+
+# Tests
+/tests/ @sergiyburchenko-dotcom
+
+# Documentation
+/docs/ @sergiyburchenko-dotcom
+/README.md @sergiyburchenko-dotcom
+
+# Monitoring
+/monitoring/ @sergiyburchenko-dotcom

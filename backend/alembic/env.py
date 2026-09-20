@@ -1,21 +1,22 @@
 """Alembic env file."""
+
 import asyncio
-import os
 import sys
 from logging.config import fileConfig
 from pathlib import Path
 
-from alembic import context
 from sqlalchemy import pool
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
+from alembic import context
+
 # Add project root to path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from core.config import settings  # noqa: E402
-from db.database import Base  # noqa: E402
-from models import *  # noqa: F401,F403,E402
+from core.config import settings
+from db.database import Base
+from db.models import *  # noqa: F403
 
 config = context.config
 

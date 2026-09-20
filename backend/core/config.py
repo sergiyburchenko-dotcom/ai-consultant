@@ -1,8 +1,8 @@
 """Application configuration."""
-from functools import lru_cache
-from typing import List, Optional
 
-from pydantic import Field, PostgresDsn, RedisDsn, field_validator
+from functools import lru_cache
+
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -27,6 +27,8 @@ class Settings(BaseSettings):
     LOG_LEVEL: str = "INFO"
     LOG_FORMAT: str = "json"
     LOG_PATH: str = "./logs"
+    LOG_MAX_SIZE_MB: int = 10
+    LOG_BACKUP_COUNT: int = 5
     TZ: str = "Europe/Kyiv"
 
     # ===========================
@@ -35,8 +37,8 @@ class Settings(BaseSettings):
     HOST: str = "0.0.0.0"
     PORT: int = 8000
     WORKERS: int = 2
-    ALLOWED_HOSTS: List[str] = ["*"]
-    CORS_ORIGINS: List[str] = ["*"]
+    ALLOWED_HOSTS: list[str] = ["localhost", "127.0.0.1", "31.128.183.2"]
+    CORS_ORIGINS: list[str] = ["http://localhost:3000", "http://localhost", "http://31.128.183.2"]
 
     # ===========================
     # Security
@@ -63,7 +65,7 @@ class Settings(BaseSettings):
     # ===========================
     REDIS_HOST: str = "redis"
     REDIS_PORT: int = 6379
-    REDIS_PASSWORD: Optional[str] = None
+    REDIS_PASSWORD: str | None = None
     REDIS_DB: int = 0
     REDIS_MAX_CONNECTIONS: int = 50
     CACHE_TTL_SECONDS: int = 3600
@@ -73,7 +75,7 @@ class Settings(BaseSettings):
     # ===========================
     CHROMA_HOST: str = "chromadb"
     CHROMA_PORT: int = 8000
-    CHROMA_AUTH_TOKEN: Optional[str] = None
+    CHROMA_AUTH_TOKEN: str | None = None
     CHROMA_COLLECTION_NAME: str = "consultant_kb"
 
     # ===========================
@@ -126,9 +128,9 @@ class Settings(BaseSettings):
     # WebRTC
     # ===========================
     WEBRTC_STUN_SERVER: str = "stun:stun.l.google.com:19302"
-    WEBRTC_TURN_SERVER: Optional[str] = None
-    WEBRTC_TURN_USERNAME: Optional[str] = None
-    WEBRTC_TURN_PASSWORD: Optional[str] = None
+    WEBRTC_TURN_SERVER: str | None = None
+    WEBRTC_TURN_USERNAME: str | None = None
+    WEBRTC_TURN_PASSWORD: str | None = None
 
     # ===========================
     # Monitoring
@@ -183,7 +185,7 @@ class Settings(BaseSettings):
         return v
 
 
-@lru_cache()
+@lru_cache
 def get_settings() -> Settings:
     """Get cached settings instance."""
     return Settings()

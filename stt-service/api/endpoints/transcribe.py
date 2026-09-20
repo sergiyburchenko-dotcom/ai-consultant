@@ -1,12 +1,9 @@
 """STT endpoints: transcription REST + WebSocket."""
-import asyncio
-import io
+import contextlib
 import json
 import time
 import uuid
-from typing import Optional
 
-import numpy as np
 from fastapi import (
     APIRouter,
     File,
@@ -22,7 +19,7 @@ from fastapi.responses import JSONResponse, PlainTextResponse
 from core.config import settings
 from core.exceptions import AudioProcessingError, TranscriptionError
 from core.logging import get_logger
-from models.schemas import TranscriptionResult, TranscriptionSegment, TranscriptionWord
+from schemas import TranscriptionResult
 from services import AudioProcessor, transcriber
 
 router = APIRouter()
@@ -32,13 +29,18 @@ logger = get_logger(__name__)
 @router.get("/health", response_model=dict)
 async def health():
     """Detailed health check."""
-    import torch
-
-    cuda_available = torch.cuda.is_available()
-    cuda_device_count = torch.cuda.device_count() if cuda_available else 0
-    cuda_device_name = (
-        torch.cuda.get_device_name(0) if cuda_available and cuda_device_count > 0 else None
-    )
+    cuda_available = settings.WHISPER_DEVICE == "cuda"
+    cuda_device_name = None
+    cuda_device_count = 0
+    if cuda_available:
+        try:
+            import ctranslate2
+            compute_types = ctranslate2.get_supported_compute_types("cuda")
+            cuda_available = len(compute_types) > 0
+            cuda_device_count = 1 if cuda_available else 0
+            cuda_device_name = "NVIDIA GPU (ctranslate2)" if cuda_available else None
+        except Exception:
+            cuda_available = False
 
     return {
         "status": "healthy" if transcriber.is_loaded() else "model_not_loaded",
@@ -50,7 +52,7 @@ async def health():
         "cuda_available": cuda_available,
         "cuda_device_count": cuda_device_count,
         "cuda_device_name": cuda_device_name,
-        "supported_languages": sorted(list(transcriber.SUPPORTED_LANGUAGES))[:20],
+        "supported_languages": sorted(transcriber.SUPPORTED_LANGUAGES)[:20],
         "environment": settings.ENVIRONMENT,
     }
 
@@ -69,14 +71,14 @@ async def ready():
 @router.post("/v1/transcribe", response_model=TranscriptionResult)
 async def transcribe_file(
     audio_file: UploadFile = File(..., description="Audio file"),
-    language: Optional[str] = Form(None, description="Language code (e.g., 'uk')"),
+    language: str | None = Form(None, description="Language code (e.g., 'uk')"),
     task: str = Form("transcribe", description="'transcribe' or 'translate'"),
-    beam_size: Optional[int] = Form(None),
-    best_of: Optional[int] = Form(None),
-    temperature: Optional[float] = Form(None),
-    initial_prompt: Optional[str] = Form(None),
+    beam_size: int | None = Form(None),
+    best_of: int | None = Form(None),
+    temperature: float | None = Form(None),
+    initial_prompt: str | None = Form(None),
     word_timestamps: bool = Form(True),
-    vad_filter: Optional[bool] = Form(None),
+    vad_filter: bool | None = Form(None),
     output_format: str = Form("json"),
 ):
     """
@@ -149,21 +151,21 @@ async def transcribe_file(
         return result
 
     except AudioProcessingError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail=str(e)) from e
     except TranscriptionError as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=str(e)) from e
     except Exception as e:
         logger.error("transcription_endpoint_failed", error=str(e))
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=str(e)) from e
 
 
 @router.post("/v1/transcribe_url")
 async def transcribe_url(
     audio_url: str = Query(..., description="URL to audio file"),
-    language: Optional[str] = None,
+    language: str | None = None,
     task: str = "transcribe",
     word_timestamps: bool = True,
-    vad_filter: Optional[bool] = None,
+    vad_filter: bool | None = None,
 ):
     """Transcribe audio from URL."""
     import httpx
@@ -196,10 +198,10 @@ async def transcribe_url(
         return result
 
     except httpx.HTTPError as e:
-        raise HTTPException(status_code=502, detail=f"Failed to fetch audio: {str(e)}")
+        raise HTTPException(status_code=502, detail=f"Failed to fetch audio: {e!s}") from e
     except Exception as e:
         logger.error("transcribe_url_failed", error=str(e))
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=str(e)) from e
 
 
 # ===========================
@@ -295,6 +297,14 @@ async def websocket_transcribe(websocket: WebSocket):
             elif "bytes" in message:
                 # Audio data
                 audio_buffer.extend(message["bytes"])
+                max_bytes = settings.WS_MAX_AUDIO_SIZE_MB * 1024 * 1024
+                if len(audio_buffer) > max_bytes:
+                    await websocket.send_json({
+                        "type": "error",
+                        "error": f"Audio buffer exceeded {settings.WS_MAX_AUDIO_SIZE_MB}MB limit",
+                    })
+                    audio_buffer.clear()
+                    continue
                 chunk_duration = len(audio_buffer) / 32000  # 16kHz * 2 bytes
 
                 # Send partial result if buffer is large enough
@@ -322,10 +332,8 @@ async def websocket_transcribe(websocket: WebSocket):
         logger.info("ws_disconnected", session_id=session_id)
     except Exception as e:
         logger.error("ws_error", session_id=session_id, error=str(e))
-        try:
+        with contextlib.suppress(Exception):
             await websocket.send_json({"type": "error", "error": str(e)})
-        except Exception:
-            pass
     finally:
         logger.info("ws_closed", session_id=session_id)
 

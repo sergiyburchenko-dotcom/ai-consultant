@@ -1,16 +1,15 @@
 """Task manager — handles task lifecycle, persistence, and status notifications."""
 import asyncio
-from typing import Any, Awaitable, Callable, Dict, List, Optional
+from collections.abc import Callable
 from uuid import uuid4
 
+from shared.a2a.message import A2AMessage
 from shared.a2a.task import (
     Artifact,
     Task,
     TaskState,
     TaskStatus,
-    TERMINAL_STATES,
 )
-from shared.a2a.message import A2AMessage, Role
 from shared.logging import get_logger
 
 logger = get_logger(__name__)
@@ -20,19 +19,20 @@ class TaskManager:
     """Manages A2A task lifecycle."""
 
     def __init__(self, max_concurrent: int = 10):
-        self.tasks: Dict[str, Task] = {}
-        self._executors: Dict[str, Callable] = {}
+        self.tasks: dict[str, Task] = {}
+        self._executors: dict[str, Callable] = {}
         self._semaphore = asyncio.Semaphore(max_concurrent)
-        self._subscribers: Dict[str, List[asyncio.Queue]] = {}
+        self._bg_tasks: set[asyncio.Task] = set()
+        self._subscribers: dict[str, list[asyncio.Queue]] = {}
 
     def register_executor(self, method: str, fn: Callable) -> None:
         """Register function for method (e.g., 'tasks/send')."""
         self._executors[method] = fn
 
-    def get_task(self, task_id: str) -> Optional[Task]:
+    def get_task(self, task_id: str) -> Task | None:
         return self.tasks.get(task_id)
 
-    def list_tasks(self, session_id: Optional[str] = None) -> List[Task]:
+    def list_tasks(self, session_id: str | None = None) -> list[Task]:
         if session_id:
             return [t for t in self.tasks.values() if t.session_id == session_id]
         return list(self.tasks.values())
@@ -40,9 +40,9 @@ class TaskManager:
     async def send_task(
         self,
         message: A2AMessage,
-        session_id: Optional[str] = None,
-        task_id: Optional[str] = None,
-        executor: Optional[Callable] = None,
+        session_id: str | None = None,
+        task_id: str | None = None,
+        executor: Callable | None = None,
     ) -> Task:
         """Submit a task for execution."""
         task = Task(
@@ -54,11 +54,13 @@ class TaskManager:
         self.tasks[task.id] = task
         logger.info("task_created", task_id=task.id, session_id=session_id)
 
-        # Schedule execution
-        asyncio.create_task(self._execute(task, executor))
+        # Schedule execution (tracked so the loop doesn't GC it)
+        _t = asyncio.create_task(self._execute(task, executor))
+        self._bg_tasks.add(_t)
+        _t.add_done_callback(self._bg_tasks.discard)
         return task
 
-    async def _execute(self, task: Task, executor: Optional[Callable]) -> None:
+    async def _execute(self, task: Task, executor: Callable | None) -> None:
         async with self._semaphore:
             task.update_status(TaskState.WORKING)
             await self._notify(task)
@@ -93,7 +95,7 @@ class TaskManager:
             except Exception as e:
                 task.update_status(
                     TaskState.FAILED,
-                    message=A2AMessage.agent_text(f"Помилка: {str(e)}"),
+                    message=A2AMessage.agent_text(f"Помилка: {e!s}"),
                 )
                 logger.error("task_failed", task_id=task.id, error=str(e))
 
@@ -117,7 +119,7 @@ class TaskManager:
             except Exception as e:
                 logger.warning("notify_failed", task_id=task.id, error=str(e))
 
-    async def cancel_task(self, task_id: str) -> Optional[Task]:
+    async def cancel_task(self, task_id: str) -> Task | None:
         task = self.tasks.get(task_id)
         if not task:
             return None
@@ -139,6 +141,8 @@ class TaskManager:
                 continue
             try:
                 updated = datetime.fromisoformat(task.updated_at.replace("Z", "+00:00"))
+                if updated.tzinfo is None:
+                    updated = updated.replace(tzinfo=timezone.utc)
                 age = (now - updated).total_seconds()
                 if age > max_age_seconds:
                     to_remove.append(tid)

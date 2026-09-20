@@ -1,5 +1,4 @@
 """Model manager: auto-download, create custom models."""
-from typing import AsyncIterator, Dict, List, Optional
 
 from core.config import settings
 from core.logging import get_logger
@@ -63,7 +62,7 @@ class ModelManager:
 
     async def ensure_model_ready(
         self,
-        model: Optional[str] = None,
+        model: str | None = None,
     ) -> str:
         """Ensure model is ready. Returns model name to use."""
         model = model or settings.CUSTOM_MODEL_NAME
@@ -141,11 +140,11 @@ class ModelManager:
             return CONSULTANT_BACKUP_MODELFILE
         return CONSULTANT_MODELFILE
 
-    async def get_model_info(self, model: str) -> Dict:
+    async def get_model_info(self, model: str) -> dict:
         """Get detailed model info."""
         return await self.ollama.show_model(model)
 
-    async def list_local_models(self) -> List[Dict]:
+    async def list_local_models(self) -> list[dict]:
         """List all local models."""
         return await self.ollama.list_models()
 

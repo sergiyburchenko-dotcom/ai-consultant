@@ -1,6 +1,5 @@
 """Test video handler."""
 import numpy as np
-import pytest
 
 
 def test_parse_resolution():

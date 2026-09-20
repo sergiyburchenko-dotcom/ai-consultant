@@ -1,16 +1,13 @@
 """Test Pydantic schemas."""
-import pytest
-from pydantic import ValidationError as PydanticValidationError
 
-from models.schemas import (
+from schemas import (
     AnimationRequest,
     AnimationResult,
-    AvatarCreate,
     AvatarInfo,
     AvatarList,
     WebRTCAnswer,
-    WebRTCOffer,
     WebRTCIceCandidate,
+    WebRTCOffer,
 )
 
 

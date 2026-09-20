@@ -1,0 +1,32 @@
+# Disable issues for stale tracking
+issues:
+  # Mark issues as stale after 60 days of inactivity
+  markStale: true
+  # Comment to add when marking as stale
+  staleMessage: |
+    This issue has been automatically marked as stale because it has not had
+    activity in the last 60 days. Please comment to keep it open, or it will
+    be closed in 14 days.
+  # Close issues after 14 more days of inactivity
+  closeMessage: |
+    This issue was closed due to inactivity. Please reopen if still relevant.
+  daysUntilStale: 60
+  daysUntilClose: 14
+
+# Disable PRs for stale tracking
+pulls:
+  markStale: true
+  staleMessage: |
+    This PR has been automatically marked as stale because it has not had
+    activity in the last 60 days. Please push updates or it will be closed.
+  closeMessage: |
+    This PR was closed due to inactivity. Please reopen if still relevant.
+  daysUntilStale: 60
+  daysUntilClose: 14
+
+# Exempt labels
+exemptLabels:
+  - pinned
+  - security
+  - critical
+  - in-progress

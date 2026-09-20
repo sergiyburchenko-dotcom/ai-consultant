@@ -10,7 +10,6 @@ from fastapi import FastAPI
 from agents.base.a2a_server import A2AServer
 from agents.faq.agent import faq_agent
 from agents.faq.card import FAQ_CARD
-from shared.config import settings
 
 FAQ_CONFIG = {
     "host": "0.0.0.0",

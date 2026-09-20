@@ -119,8 +119,8 @@ init-db: ## Ініціалізувати PostgreSQL
 
 init-kb: ## Ініціалізувати Knowledge Base (ChromaDB)
 	@echo "$(GREEN)→ Ініціалізація Knowledge Base...$(RESET)"
-	@docker compose exec backend python -m knowledge.ingestion 2>/dev/null || \
-		echo "$(YELLOW)⚠ KB ingestion script not implemented yet. Will run when code is ready.$(RESET)"
+	@docker compose exec orchestrator python -m shared.kb_ingest 2>/dev/null || \
+		echo "$(YELLOW)⚠ KB ingestion failed. Check orchestrator logs.$(RESET)"
 	@echo "$(GREEN)✓ Knowledge Base готова$(RESET)"
 
 # ============================================
@@ -439,6 +439,66 @@ setup-backup-cron: ## Install daily backup cron job
 
 server-deploy: ## Deploy app (rebuild + up) on server (usage: make server-deploy [REBUILD=1])
 	@sudo bash scripts/server/deploy.sh $(if $(REBUILD),--rebuild,) $(if $(SKIP_MODELS),--no-models,)
+
+# GPU-specific deploy targets
+deploy-11gb: ## Deploy with 11GB GPU override (RTX 2080 Ti, RTX 3060)
+	@echo "==> Deploying with 11GB GPU override (Ollama on GPU, rest on CPU)..."
+	@docker compose -f docker-compose.yml -f docker-compose.gpu-11gb.yml up -d --build
+
+deploy-24gb: ## Deploy with 24GB GPU override (RTX 4090, RTX 3090)
+	@echo "==> Deploying with 24GB GPU override (all services on GPU)..."
+	@docker compose -f docker-compose.yml -f docker-compose.gpu-24gb.yml up -d --build
+
+install-nvidia: ## Install NVIDIA drivers + nvidia-container-runtime (usage: make install-nvidia [DRIVER=535])
+	@sudo bash scripts/server/install-nvidia.sh $(DRIVER)
+
+# ============================================
+# Telegram notifications
+# ============================================
+notify-setup: ## Configure Telegram bot for deploy notifications (interactive)
+	@sudo bash scripts/server/setup-telegram.sh
+
+notify-monitor: ## Install systemd health monitor (sends Telegram if services crash)
+	@sudo bash scripts/server/setup-telegram-monitor.sh
+
+notify-test: ## Send test Telegram message
+	@bash scripts/server/telegram-notify.sh --test
+
+deploy-11gb-notify: ## Deploy 11GB GPU stack WITH Telegram notification
+	@sudo bash scripts/server/deploy-with-notify.sh "make deploy-11gb"
+
+deploy-notify: ## Deploy (default profile) WITH Telegram notification
+	@sudo bash scripts/server/deploy-with-notify.sh "make server-deploy"
+
+deploy-24gb-notify: ## Deploy 24GB GPU stack WITH Telegram notification
+	@sudo bash scripts/server/deploy-with-notify.sh "make deploy-24gb"
+
+# ============================================
+# Telegram bot + daily report
+# ============================================
+bot-install: ## Install Telegram bot daemon (responds to /logs, /restart, etc.)
+	@sudo bash scripts/server/setup-telegram-bot.sh
+
+bot-status: ## Check Telegram bot status
+	@systemctl status ai-consultant-bot.service --no-pager
+
+bot-logs: ## Tail Telegram bot logs
+	@sudo journalctl -u ai-consultant-bot -f
+
+bot-stop: ## Stop Telegram bot
+	@sudo systemctl stop ai-consultant-bot.service
+
+bot-start: ## Start Telegram bot
+	@sudo systemctl start ai-consultant-bot.service
+
+daily-report: ## Send daily status report to Telegram now
+	@sudo systemctl start ai-consultant-daily-report.service
+
+daily-report-status: ## Show daily report timer
+	@systemctl list-timers ai-consultant-daily-report --no-pager
+
+daily-report-logs: ## View daily report logs
+	@sudo journalctl -u ai-consultant-daily-report -f
 
 # ============================================
 # Docs / API

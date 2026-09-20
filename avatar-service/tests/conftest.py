@@ -1,7 +1,5 @@
 """Test configuration and shared fixtures."""
 import asyncio
-import io
-import os
 import sys
 from pathlib import Path
 
@@ -62,8 +60,8 @@ def temp_avatar(tmp_path):
 @pytest_asyncio.fixture
 async def mock_avatar_manager(tmp_path, monkeypatch):
     """Patch avatar manager to use temp dir."""
-    from services.avatar_manager import AvatarManager
     from services import avatar_manager as am_module
+    from services.avatar_manager import AvatarManager
 
     manager = AvatarManager()
     manager.assets_dir = tmp_path

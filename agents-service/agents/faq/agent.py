@@ -1,7 +1,7 @@
 """FAQ agent."""
-from agents.specialist_base import SpecialistAgent
-from agents.faq.system_prompt import FAQ_SYSTEM_PROMPT
 from agents.faq.card import FAQ_CARD
+from agents.faq.system_prompt import FAQ_SYSTEM_PROMPT
+from agents.specialist_base import SpecialistAgent
 
 faq_agent = SpecialistAgent(
     name="faq_agent",

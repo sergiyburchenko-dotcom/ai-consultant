@@ -1,5 +1,4 @@
 """Test core utilities."""
-import pytest
 
 from core.security import (
     create_access_token,
