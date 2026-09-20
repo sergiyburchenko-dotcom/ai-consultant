@@ -1,4 +1,5 @@
 """HTTP client base class."""
+
 import asyncio
 import contextlib
 
@@ -45,9 +46,8 @@ class BaseHTTPClient:
             running = asyncio.get_running_loop()
         except RuntimeError:
             running = None
-        if (
-            self._client is None
-            or (running is not None and self._loop is not None and running is not self._loop)
+        if self._client is None or (
+            running is not None and self._loop is not None and running is not self._loop
         ):
             if self._client is not None:
                 with contextlib.suppress(Exception):
