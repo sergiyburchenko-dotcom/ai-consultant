@@ -114,13 +114,18 @@ class SpecialistAgent(LlmAgent):
             description="Get general university information (name, address, contacts).",
         )
         async def get_university_info() -> dict:
-            """Get university info."""
+            """Get university info (first university in DB)."""
             try:
                 from shared.http_client import HTTPClient
                 client = HTTPClient(base_url=settings.BACKEND_URL)
-                r = await client.get("/api/v1/university/info")
+                # NOTE: backend exposes /api/v1/universities/ (plural);
+                # there is no /api/v1/university/info (was 404 before).
+                r = await client.get("/api/v1/universities/", params={"page_size": 1})
                 await client.close()
-                return r
+                items = (r or {}).get("items", [])
+                if items:
+                    return items[0]
+                return {"error": "no universities in DB"}
             except Exception as e:
                 return {"error": str(e)}
 
