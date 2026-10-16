@@ -39,39 +39,61 @@ cd "$PROJECT_DIR" 2>/dev/null || {
   exit 1
 }
 
-# Get services status
+# Get services status (Up = process running; Healthy = healthcheck passing;
+# these differ: a frozen process can be Up while deaf — see 2026-10-16 incident)
 SERVICES_TOTAL=0
 SERVICES_UP=0
 SERVICES_DOWN=()
-SERVICES_HEALTHY=0
+SERVICES_UNHEALTHY=()
 
+# Go-template format: stable columns regardless of compose version
+# (the human table puts STATUS in column 6 with spaces — unparseable).
+# State: running|restarting|exited|...  Health: healthy|unhealthy|starting|empty
 while IFS= read -r line; do
   [ -z "$line" ] && continue
   SERVICE=$(echo "$line" | awk '{print $1}')
   STATE=$(echo "$line" | awk '{print $2}')
   HEALTH=$(echo "$line" | awk '{print $3}')
 
-  # Skip header
-  [ "$SERVICE" = "NAME" ] && continue
-
   SERVICES_TOTAL=$((SERVICES_TOTAL + 1))
 
-  if [ "$STATE" = "Up" ] || [ "$STATE" = "running" ]; then
+  if [ "$STATE" = "running" ] || [ "$STATE" = "restarting" ]; then
     SERVICES_UP=$((SERVICES_UP + 1))
-    [ "$HEALTH" != "unhealthy" ] && SERVICES_HEALTHY=$((SERVICES_HEALTHY + 1))
+    [ "$HEALTH" = "unhealthy" ] && SERVICES_UNHEALTHY+=("$SERVICE")
   else
     SERVICES_DOWN+=("$SERVICE ($STATE)")
   fi
-done < <(timeout 60 docker compose -f docker-compose.yml ps 2>/dev/null | tail -n +2)
+done < <(timeout 60 docker compose -f docker-compose.yml ps --format '{{.Name}} {{.State}} {{.Health}}' 2>/dev/null | sort -u)
 
-# Build service section
-if [ ${#SERVICES_DOWN[@]} -eq 0 ]; then
-  echo "🟢 *Services:* ${SERVICES_UP}/${SERVICES_TOTAL} healthy" >> "$REPORT_FILE"
+# Build service section (honest labels: up != healthy)
+if [ ${#SERVICES_DOWN[@]} -eq 0 ] && [ ${#SERVICES_UNHEALTHY[@]} -eq 0 ]; then
+  echo "🟢 *Services:* ${SERVICES_UP}/${SERVICES_TOTAL} up" >> "$REPORT_FILE"
 else
-  echo "🟡 *Services:* ${SERVICES_UP}/${SERVICES_TOTAL} up (${#SERVICES_DOWN[@]} down)" >> "$REPORT_FILE"
+  echo "🔴 *Services:* ${SERVICES_UP}/${SERVICES_TOTAL} up (${#SERVICES_DOWN[@]} down, ${#SERVICES_UNHEALTHY[@]} unhealthy)" >> "$REPORT_FILE"
   for svc in "${SERVICES_DOWN[@]}"; do
     echo "   • ❌ \`$svc\`" >> "$REPORT_FILE"
   done
+  for svc in "${SERVICES_UNHEALTHY[@]}"; do
+    echo "   • 🤒 \`$svc (unhealthy)\`" >> "$REPORT_FILE"
+  done
+fi
+echo "" >> "$REPORT_FILE"
+
+# ============================================
+# Public endpoints (user-facing truth: would have caught the 2026-10-16
+# outage, when all containers were Up but nginx returned 502)
+# ============================================
+probe_code() {
+  curl -sk --max-time 10 -o /dev/null -w '%{http_code}' "$1" 2>/dev/null || echo "000"
+}
+
+FRONT_CODE=$(probe_code "https://localhost/")
+API_CODE=$(probe_code "https://localhost/api/v1/health/")
+
+if [ "$FRONT_CODE" = "200" ] && [ "$API_CODE" = "200" ]; then
+  echo "🟢 *Public site:* HTTPS ${FRONT_CODE}, API ${API_CODE}" >> "$REPORT_FILE"
+else
+  echo "🔴 *Public site:* HTTPS ${FRONT_CODE}, API ${API_CODE}" >> "$REPORT_FILE"
 fi
 echo "" >> "$REPORT_FILE"
 
@@ -170,23 +192,23 @@ else
   echo "   • 🟢 Container restarts: 0" >> "$REPORT_FILE"
 fi
 
-# Failed health checks
-HEALTH_FAILS=$(journalctl --since "24 hours ago" -u "ai-consultant*" --no-pager 2>/dev/null | grep -ci "unhealthy\|healthcheck failed" || true)
-HEALTH_FAILS=${HEALTH_FAILS:-0}
-if [ "$HEALTH_FAILS" -gt 0 ]; then
-  echo "   • 🟡 Health check failures: $HEALTH_FAILS" >> "$REPORT_FILE"
+# Currently unhealthy containers (live check: compose HEALTH column is
+# unreliable — journald has no container health events, so count directly)
+if [ ${#SERVICES_UNHEALTHY[@]} -gt 0 ]; then
+  echo "   • 🔴 Unhealthy now: ${SERVICES_UNHEALTHY[*]}" >> "$REPORT_FILE"
 else
-  echo "   • 🟢 Health check failures: 0" >> "$REPORT_FILE"
+  echo "   • 🟢 Unhealthy now: 0" >> "$REPORT_FILE"
 fi
 
-# Last deploy
-LAST_DEPLOY=$(stat -c %Y "$PROJECT_DIR/.git/HEAD" 2>/dev/null)
-if [ -n "$LAST_DEPLOY" ]; then
-  LAST_DEPLOY_AGO=$((($(date +%s) - LAST_DEPLOY) / 3600))
-  if [ "$LAST_DEPLOY_AGO" -lt 24 ]; then
-    echo "   • 🚀 Last commit: ${LAST_DEPLOY_AGO}h ago" >> "$REPORT_FILE"
+# Last deploy (git log, not .git/HEAD mtime: mtime changes on any
+# fetch/checkout and lies about the last actual commit)
+LAST_COMMIT_TS=$(git -C "$PROJECT_DIR" log -1 --format=%ct 2>/dev/null || echo "")
+if [ -n "$LAST_COMMIT_TS" ]; then
+  LAST_COMMIT_AGO=$((($(date +%s) - LAST_COMMIT_TS) / 3600))
+  if [ "$LAST_COMMIT_AGO" -lt 24 ]; then
+    echo "   • 🚀 Last commit: ${LAST_COMMIT_AGO}h ago" >> "$REPORT_FILE"
   else
-    echo "   • 📅 Last commit: ${LAST_DEPLOY_AGO}h ago" >> "$REPORT_FILE"
+    echo "   • 📅 Last commit: ${LAST_COMMIT_AGO}h ago" >> "$REPORT_FILE"
   fi
 fi
 
@@ -205,11 +227,30 @@ fi
 echo "" >> "$REPORT_FILE"
 
 # ============================================
-# Public URL
+# Backups (freshness of the newest artifact across all backup sets)
+# ============================================
+BACKUP_DIR="${BACKUP_DIR:-$PROJECT_DIR/backups}"
+NEWEST_BACKUP=$(find "$BACKUP_DIR" -type f -printf '%T@ %p\n' 2>/dev/null | sort -n | tail -1 || echo "")
+if [ -n "$NEWEST_BACKUP" ]; then
+  NEWEST_TS=$(echo "$NEWEST_BACKUP" | awk '{print int($1)}')
+  BACKUP_AGE_H=$((($(date +%s) - NEWEST_TS) / 3600))
+  BACKUP_SETS=$(find "$BACKUP_DIR" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | wc -l)
+  if [ "$BACKUP_AGE_H" -gt 30 ]; then
+    echo "🔴 *Backups:* newest ${BACKUP_AGE_H}h ago (${BACKUP_SETS} sets)" >> "$REPORT_FILE"
+  else
+    echo "🟢 *Backups:* newest ${BACKUP_AGE_H}h ago (${BACKUP_SETS} sets)" >> "$REPORT_FILE"
+  fi
+else
+  echo "⚪ *Backups:* no artifacts found in ${BACKUP_DIR}" >> "$REPORT_FILE"
+fi
+echo "" >> "$REPORT_FILE"
+
+# ============================================
+# Public URL (https on 443: port 3000 is NOT published since lockdown)
 # ============================================
 PUBLIC_IP=$(curl -s --max-time 5 ifconfig.me 2>/dev/null)
 if [ -n "$PUBLIC_IP" ]; then
-  echo "🌐 *URL:* http://${PUBLIC_IP}:3000" >> "$REPORT_FILE"
+  echo "🌐 *URL:* https://${PUBLIC_IP}/" >> "$REPORT_FILE"
   echo "" >> "$REPORT_FILE"
 fi
 
@@ -222,5 +263,6 @@ tg_send "$REPORT"
 # Update baseline for tomorrow's comparison (best-effort: datadir may be root-owned)
 ( mkdir -p "$(dirname "$BASELINE_FILE")" && df -BG / | tail -1 | awk '{print $3}' | tr -d 'G' > "$BASELINE_FILE" ) 2>/dev/null || true
 
-# Cleanup old reports (keep last 7 days)
-find /tmp -name "daily-report-*.md" -mtime +7 -delete 2>/dev/null
+# Cleanup old reports (keep last 7 days; || true: /tmp holds other users'
+# files we cannot delete — cleanup must never fail the whole report)
+find /tmp -name "daily-report-*.md" -mtime +7 -delete 2>/dev/null || true
