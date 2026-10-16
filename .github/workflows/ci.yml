@@ -197,6 +197,13 @@ jobs:
           cache: "pip"
           cache-dependency-path: backend/requirements.txt
       - run: pip install --upgrade pip
+      # Backend pulls torch/CUDA wheels (~8GB); free runner disk first
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost \
+            /opt/hostedtoolcache/CodeQL /usr/local/lib/android
+          sudo apt-get clean
+          df -h
       - run: pip install -r requirements.txt
       - run: pip install pytest==8.3.3 pytest-asyncio==0.24.0 httpx==0.27.2
       - name: Create test database
