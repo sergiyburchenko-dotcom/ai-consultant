@@ -17,7 +17,7 @@ ollama==0.1.6
 
 # LangChain
 langchain==0.1.6
-langchain-community==0.0.19
+langchain-community==0.4.2
 
 # Logging
 loguru==0.7.2

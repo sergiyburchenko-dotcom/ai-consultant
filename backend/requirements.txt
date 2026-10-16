@@ -49,7 +49,7 @@ sentence-transformers==2.3.1
 
 # LangChain
 langchain==0.1.6
-langchain-community==0.0.19
+langchain-community==0.4.2
 langchain-core==0.1.23
 
 # Logging
