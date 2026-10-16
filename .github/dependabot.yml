@@ -169,10 +169,12 @@ updates:
         dependency-type: "development"
     commit-message:
       prefix: "deps(tests)"
-    # librosa 1.x needs Python >= 3.12, project pins 3.11
+    # librosa 1.x / scipy 1.18+ need Python >= 3.12, project pins 3.11
     ignore:
       - dependency-name: "librosa"
         update-types: ["version-update:semver-major"]
+      - dependency-name: "scipy"
+        versions: [">=1.18"]
 
   # ============================================
   # npm: frontend
