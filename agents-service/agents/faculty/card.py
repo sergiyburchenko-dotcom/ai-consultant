@@ -36,7 +36,7 @@ FACULTY_CARD = AgentCard(
             input_modes=["text"],
             output_modes=["text"],
             examples=[
-                "Розкажи про спеціальність 121",
+                "Розкажи про спеціальність F3",
                 "Що вивчають на IT-спеціальності?",
             ],
             tags=["specialty", "program", "curriculum"],

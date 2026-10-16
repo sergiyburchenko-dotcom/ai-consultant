@@ -129,8 +129,13 @@ class SpecialistAgent(LlmAgent):
         self.tools.register(get_university_info)
 
     async def _build_context_message(self, user_query: str) -> str:
-        """Pre-fetch RAG context and prepend to user message."""
-        results = await self.rag.query(user_query, top_k=3)
+        """Pre-fetch RAG context and prepend to user message.
+
+        top_k=5: list-questions ("які є факультети") need the full
+        enumeration chunks, which rarely all fit in top-3 (2026-10-16:
+        faculty list lost to program fragments, model confabulated).
+        """
+        results = await self.rag.query(user_query, top_k=5)
         if not results:
             # No KB context: explicit directive beats prompt rules (P1-S2).
             # Model cannot reliably detect empty RAG on its own and confabulates.
