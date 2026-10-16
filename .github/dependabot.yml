@@ -199,13 +199,26 @@ updates:
         dependency-type: "development"
     commit-message:
       prefix: "deps(frontend)"
-    # Next.js / React major versions need manual review
+    # Next.js / React major versions need manual review.
+    # Bundled with the Next 14 + React 18 stack: eslint 8->10, eslint-config-next
+    # 14->16, testing-library 15->16, vitest 1->5 are blocked until the
+    # Next/React migration epic (see BACKLOG).
     ignore:
       - dependency-name: "next"
         update-types: ["version-update:semver-major"]
       - dependency-name: "react"
         update-types: ["version-update:semver-major"]
       - dependency-name: "react-dom"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "eslint"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "eslint-config-next"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@testing-library/react"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "vitest"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@vitest/ui"
         update-types: ["version-update:semver-major"]
 
   # ============================================
