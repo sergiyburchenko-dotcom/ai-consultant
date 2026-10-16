@@ -116,9 +116,14 @@ class SileroTTS:
         if not self._loaded:
             await self.load()
 
+        # Strip markdown/formatting: TTS must speak words, not symbols
+        # ("зірочка", "дужка"...). Display keeps the original markdown.
+        from services.text_clean import clean_text_for_tts
+        text = clean_text_for_tts(text)
+
         # Validate text
         if not text or not text.strip():
-            raise SynthesisError("Text is empty")
+            raise SynthesisError("Text is empty (after formatting cleanup)")
 
         if len(text) > settings.MAX_TEXT_LENGTH:
             raise SynthesisError(
