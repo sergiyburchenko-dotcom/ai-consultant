@@ -28,6 +28,22 @@ docker compose exec orchestrator python -m shared.kb_ingest
 # RAG читає колекції kb_* з ChromaDB; ембеддинги: nomic-embed-text
 ```
 
+> **Обов'язково: wipe перед ingest.** Ingest пише через `/add`, а не upsert —
+> змінені файли отримають нові ID чанків, а старі чанки залишаться і будуть
+> відповідати поряд з новими. Тому перед кожним ingest видаляйте колекції
+> (Chroma 0.4.24 видаляє **за ім'ям**, не за ID):
+>
+> ```bash
+> docker exec ai-consultant-orchestrator python -c "
+> import httpx
+> for name in ['kb_faq','kb_admission','kb_faculty','kb_career','kb_documents']:
+>     print(name, httpx.delete(f'http://chromadb:8000/api/v1/collections/{name}', timeout=15).status_code)
+> "
+> ```
+>
+> Після ingest звірте лічильники (`/count` кожної колекції) з виводом ingest —
+> розбіжність означає залишки старої версії.
+
 ## Історія
 
 - **v2.0 (2026-10):** повне перебудування під Каразіна за верифікованими джерелами — кампанія 2026 у минулому часі (19 392 заяви, реальні строки/НМТ/ЄВІ), 8 гуртожитків (було 12), шифри F (були 121–126), контракт 2026 за наказом №0805-1/226, прибрано вигадані зарплати/стипендії/ціни, додано реальні контакти ПК.
