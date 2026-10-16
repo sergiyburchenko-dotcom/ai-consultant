@@ -20,7 +20,7 @@ imageio-ffmpeg==0.4.9
 
 # ML / models
 torch==2.1.2
-torchvision==0.16.2
+torchvision==0.29.1
 # liveportrait is not on PyPI — must be installed from GitHub or local copy
 # Code in services/liveportrait_wrapper.py has try/except fallback to
 # simulated mode when not available
