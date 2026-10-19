@@ -1,47 +1,47 @@
 # STT Service - Faster-Whisper
 
 # Web framework
-fastapi==0.110.0
-uvicorn[standard]==0.27.1
-python-multipart==0.0.9
-websockets==12.0
+fastapi==0.143.2
+uvicorn[standard]==0.54.0
+python-multipart==0.0.32
+websockets==17.2
 
 # Pydantic
-pydantic==2.6.1
-pydantic-settings==2.2.1
+pydantic==2.14.1
+pydantic-settings==2.16.0
 
 # STT core
 # faster-whisper 1.0.0 requires av==11.* which doesn't exist on PyPI
 # (av jumped from 10.x to 12.x). 1.0.3+ requires av 12.x which has wheels.
-faster-whisper==1.0.3
-av==12.0.0
+faster-whisper==1.2.1
+av==19.0.1
 # ctranslate2 4.4.0 - has confirmed manylinux_2_17 cp310 wheels
 # (4.5.0+ may have dropped cp310 wheel support)
-ctranslate2==4.4.0
-tokenizers>=0.15.0,<0.16
+ctranslate2==4.8.3
+tokenizers>=0.23.3,<0.24
 
 # Audio processing
 pydub==0.25.1
-soundfile==0.12.1
-librosa==0.10.1
-numpy==1.26.4
-scipy==1.12.0
+soundfile==0.14.0
+librosa==1.0.0
+numpy==2.5.4
+scipy==1.18.1
 
 # HTTP clients
-httpx==0.27.0
+httpx==0.28.1
 
 # Logging
-loguru==0.7.2
-python-json-logger==2.0.7
-structlog==24.1.0
+loguru==0.7.3
+python-json-logger==4.2.0
+structlog==26.1.0
 
 # Monitoring
-prometheus-client==0.20.0
+prometheus-client==0.26.0
 
 # Utilities
-python-dotenv==1.0.1
-tenacity==8.2.3
+python-dotenv==1.2.4
+tenacity==9.2.1
 
 # Testing
-pytest==8.0.0
-pytest-asyncio==0.23.5
+pytest==9.1.1
+pytest-asyncio==1.4.0
